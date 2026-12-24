@@ -1,0 +1,2584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>visualEPR</title>
+<meta name="description" content="Visualization, simulation and automatic fitting of EPR spectra in the browser">
+<style>
+:root { --ink: #17212b; --mute: #5b6875; --line: #d9dfe5; --soft: #f4f6f8; --bg: #fff; --acc: #0b5c7d; --acc2: #084761; --mark: #ffe500; --warn: #a63a00; --bar: 82px; --r: 6px; }
+* { box-sizing: border-box; }
+html { scroll-padding-top: calc(var(--bar) + 8px); }
+body { margin: 0; color: var(--ink); background: var(--bg); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; overflow-x: hidden; }
+a { color: var(--acc); text-decoration: none; } a:hover { text-decoration: underline; }
+h2, h3, h5 { font-weight: 600; line-height: 1.3; margin: 0 0 8px; } h2 { font-size: 26px; letter-spacing: -.01em; } h3 { font-size: 16px; } h5 { font-size: 15px; margin-top: 18px; }
+p { margin: 0 0 10px; } small, .hint { font-size: 13px; color: var(--mute); line-height: 1.45; } .hint { margin: 4px 0 10px; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+
+/* controls */
+.button { font: inherit; font-size: 14px; font-weight: 500; line-height: 1.3; color: var(--ink); background: var(--bg); border: 1px solid #c3ccd5; border-radius: var(--r); padding: 7px 12px; cursor: pointer; }
+.button:hover { background: var(--soft); border-color: #93a1ae; } .button:active { background: #e8edf1; } .button:disabled { opacity: .5; cursor: default; }
+.button.primary { background: var(--acc); border-color: var(--acc); color: #fff; } .button.primary:hover { background: var(--acc2); }
+.button.quiet { border-color: transparent; color: var(--acc); padding: 7px 6px; } .button.wide { width: 100%; }
+input[type=number], input[type=text], select, textarea { font: inherit; font-size: 14px; color: inherit; background: var(--bg); border: 1px solid #c3ccd5; border-radius: var(--r); padding: 6px 8px; width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
+input::placeholder { color: #7b8794; } input:hover, select:hover, textarea:hover { border-color: #93a1ae; } textarea { font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; resize: vertical; }
+input[type=checkbox], input[type=radio] { accent-color: var(--acc); width: 16px; height: 16px; margin: 0; } input[type=file] { font: inherit; font-size: 13px; width: 100%; }
+.field { display: grid; gap: 3px; min-width: 0; } .field > span { font-size: 13px; color: var(--mute); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin-bottom: 12px; } .full { grid-column: 1 / -1; }
+.btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; } .check { display: flex; align-items: center; gap: 8px; font-size: 14px; margin: 8px 0; }
+.group { padding: 16px 0; border-top: 1px solid var(--line); } .group:first-child { border-top: 0; padding-top: 4px; }
+
+/* app bar */
+#appbar { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 20px; height: var(--bar); padding: 0 18px; background: var(--bg); border-bottom: 1px solid var(--line); }
+#appbar .brand img { display: block; height: 66px; width: auto; } #appbar nav { display: flex; gap: 22px; font-size: 14px; white-space: nowrap; } #appbar nav a { color: var(--ink); } #backLink { display: none; } .detached #backLink { display: inline; }
+
+/* workspace */
+#workspace { display: grid; grid-template-columns: minmax(0, 1fr) 400px; grid-template-rows: auto 1fr; align-items: start; }
+#wsView { grid-area: 1 / 1; min-width: 0; min-height: calc(100vh - var(--bar)); } #wsAniso { grid-area: 2 / 1; min-width: 0; }
+#wsPanel { grid-area: 1 / 2 / 3 / 3; position: sticky; top: var(--bar); height: calc(100vh - var(--bar)); overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; border-left: 1px solid var(--line); }
+body.detached #workspace { grid-template-columns: minmax(0, 1fr); } body.detached #wsPanel { display: none; }
+#graphDiv { width: 100%; height: calc(100vh - var(--bar) - 62px); min-height: 280px; }
+.toolbar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; padding: 8px 12px 14px; } .toolbar .button { border-color: transparent; font-size: 13.5px; padding: 6px 10px; } .toolbar .button:hover { border-color: #c3ccd5; }
+.toolbar label { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; } .toolbar input { width: 72px; padding: 4px 6px; }
+
+/* start screen */
+#big_input { max-width: 860px; margin: 0 auto; padding: clamp(24px, 7vh, 76px) 24px 40px; }
+.drop { display: block; border: 1.5px dashed #93a1ae; border-radius: 10px; background: var(--soft); cursor: pointer; text-align: center; padding: 22px 16px; } .drop:hover, .drop.over { border-color: var(--acc); background: #eaf2f6; } .drop:focus-within { outline: 2px solid var(--acc); outline-offset: 2px; }
+.drop input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; } .drop b { display: block; font-weight: 600; } .drop span { font-size: 13px; color: var(--mute); }
+#big_input .drop { padding: clamp(34px, 8vh, 76px) 20px; margin: 18px 0 34px; } #big_input .drop b { font-size: 20px; margin-bottom: 6px; } #big_input .drop span { font-size: 15px; }
+body.dragging #wsView { box-shadow: inset 0 0 0 3px var(--acc); }
+#exampleCards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; } #exampleCards button { font: inherit; font-size: 13.5px; line-height: 1.35; text-align: left; color: inherit; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px 12px; cursor: pointer; } #exampleCards button:hover { border-color: var(--acc); } #exampleCards svg { display: block; width: 100%; height: 62px; margin-bottom: 8px; } #exampleCards path { fill: none; stroke: var(--acc); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+
+/* tool panel */
+#input_stuff { padding: 0 18px 40px; overflow-wrap: anywhere; } .panelTools { display: flex; gap: 8px; padding: 12px 0; } .panelTools > * { flex: 1 1 0; min-width: 0; } .panelTools .button { white-space: nowrap; }
+.tabs { position: sticky; top: 0; z-index: 5; display: flex; margin: 0 -18px 14px; padding: 0 10px; background: var(--bg); border-bottom: 1px solid var(--line); } .tabs button { flex: 1 1 auto; font: inherit; font-size: 14px; color: var(--mute); background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 5px 8px; cursor: pointer; white-space: nowrap; } .tabs button:hover { color: var(--ink); } .tabs button[aria-selected=true] { color: var(--ink); font-weight: 600; border-bottom-color: var(--mark); }
+.seg { display: flex; border: 1px solid #c3ccd5; border-radius: var(--r); overflow: hidden; margin-bottom: 14px; } .seg button { flex: 1; font: inherit; font-size: 13.5px; background: none; color: inherit; border: 0; border-left: 1px solid #c3ccd5; padding: 7px 4px; cursor: pointer; } .seg button:first-child { border-left: 0; } .seg button:hover { background: var(--soft); } .seg button[aria-pressed=true] { background: var(--acc); color: #fff; }
+.apply { display: grid; grid-template-columns: 1fr 74px auto; gap: 8px; align-items: center; margin: 8px 0; font-size: 14px; }
+details > summary { cursor: pointer; font-size: 14px; color: var(--acc); padding: 4px 0; } details[open] > summary { margin-bottom: 8px; } details.fmt { border-top: 1px solid var(--line); } details.fmt > summary { color: var(--ink); padding: 9px 0; } details.fmt > div { display: grid; gap: 10px; padding: 2px 0 14px; } details.fmt .button { justify-self: start; }
+.msg { font-size: 14px; margin: 10px 0; } .msg:empty { display: none; } .msg.bad { color: var(--warn); }
+.rad { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 12px 0; } .rad > h3 { font-size: 15px; } .atom { position: relative; border-top: 1px solid var(--line); padding: 10px 0 2px; display: grid; grid-template-columns: 50px minmax(0, 1.5fr) 56px minmax(0, 1fr); gap: 8px; } .atom .full { margin-bottom: 6px; } .atom .x { position: absolute; right: 0; bottom: 8px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--mute); cursor: pointer; padding: 6px 2px; } .atom .x:hover { color: var(--warn); } .atom .full.field { padding-right: 66px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; } .chips label { position: relative; cursor: pointer; } .chips input { position: absolute; opacity: 0; } .chips span { display: block; border: 1px solid #c3ccd5; border-radius: var(--r); padding: 4px 11px; font-size: 14px; } .chips span:hover { border-color: #93a1ae; } .chips input:checked + span { background: var(--acc); border-color: var(--acc); color: #fff; } .chips input:focus-visible + span { outline: 2px solid var(--acc); outline-offset: 2px; }
+.progress { height: 6px; background: #e3e8ed; border-radius: 3px; margin: 12px 0 8px; overflow: hidden; } #af_bar { height: 100%; width: 0; background: var(--acc); transition: width .2s; } #af_status { font-size: 13.5px; color: var(--mute); }
+#af_result { font-size: 14px; font-variant-numeric: tabular-nums; } .sum { margin: 10px 0; } .spec { border-top: 1px solid var(--line); padding: 10px 0; } .spec h3 { display: flex; justify-content: space-between; font-size: 14.5px; margin-bottom: 4px; } .spec dl { display: grid; grid-template-columns: 104px 1fr; gap: 1px 8px; margin: 0; } .spec dt { color: var(--mute); } .spec dd { margin: 0; }
+table { border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; } th, td { text-align: left; padding: 4px 12px 4px 0; vertical-align: top; } th { font-weight: 600; border-bottom: 1px solid #93a1ae; } .aniso .new td { border-top: 1px solid var(--line); }
+#af_result table { width: 100%; } #af_result td:nth-child(n+2), #af_result th:nth-child(n+2) { text-align: right; padding-right: 6px; } #af_result tbody tr { cursor: pointer; } #af_result tbody tr:hover { background: var(--soft); } #af_result tr.sel { background: #fffbd1; } #af_result td:first-child { padding-left: 6px; }
+
+/* anisotropy, about */
+#anisoPanel { padding: 22px 26px 34px; border-top: 1px solid var(--line); max-width: 1000px; overflow-x: auto; scroll-margin-top: calc(var(--bar) + 4px); } #anisoPanel h3 { font-size: 20px; } #anisoPanel p, #anisoPanel ul { max-width: 74ch; } #anisoPanel li { margin: 5px 0; }
+#about { border-top: 1px solid var(--line); background: var(--soft); padding: 34px 24px 40px; font-size: 14px; } #about > div { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px 44px; } #about .logos { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 20px 40px; } #about .logos img { display: block; max-width: 100%; height: auto; mix-blend-mode: multiply; }
+#projects { grid-column: 1 / -1; scroll-margin-top: calc(var(--bar) + 8px); } #projects ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px 44px; } #projects li { display: grid; gap: 2px; align-content: start; border-top: 1px solid var(--line); padding-top: 10px; }
+body.panelWindow { overflow: auto; } body.panelWindow .tabs { top: 0; }
+@media (max-width: 1150px) { #workspace { grid-template-columns: minmax(0, 1fr) 350px; } #input_stuff { padding: 0 12px 30px; } .tabs { margin: 0 -12px 12px; padding: 0 4px; } .tabs button { font-size: 13.5px; padding: 10px 3px 8px; } }
+@media (max-width: 860px) {
+  :root { --bar: 60px; }
+  #appbar { padding: 0 12px; gap: 10px; } #appbar nav { gap: 14px; font-size: 13px; } #appbar .brand img { height: 46px; }
+  #workspace, body.detached #workspace { display: block; } #wsView { min-height: 0; } #wsPanel { position: static; height: auto; overflow: visible; border: 0; border-top: 1px solid var(--line); }
+  body.loaded #wsView { position: sticky; top: var(--bar); z-index: 20; background: var(--bg); border-bottom: 1px solid var(--line); } body.loaded #manip_opt { display: none !important; } .tabs { position: static; }
+  #graphDiv { height: 40vh; min-height: 210px; } body.detached #graphDiv { height: calc(100vh - 60px); } #anisoPanel { padding: 18px 14px; scroll-margin-top: calc(40vh + 60px); } #big_input { padding: 22px 14px 26px; } h2 { font-size: 22px; } #exampleCards { grid-template-columns: 1fr 1fr; }
+}
+@media (max-height: 520px) and (min-width: 861px) { #graphDiv { height: calc(100vh - var(--bar)); min-height: 200px; } #manip_opt { display: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+.panelTools .button { flex: 0 0 auto; padding: 7px 10px; font-size: 13.5px; } .panelTools select { flex: 1 1 0; }
+.atom { grid-template-columns: 44px minmax(0, 1fr) 44px minmax(0, 1.05fr); } .atom input[type=number] { appearance: textfield; -moz-appearance: textfield; padding: 6px; } .atom input::-webkit-inner-spin-button { display: none; } .atom select { padding: 6px 4px; }
+.chips span { padding: 4px 9px; }
+
+#notice { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 60; max-width: min(560px, calc(100vw - 32px)); background: var(--ink); color: #fff; border-radius: 8px; padding: 12px 18px; font-size: 14.5px; } #notice:empty { display: none; }
+dialog { border: 1px solid var(--line); border-radius: 10px; padding: 18px; color: var(--ink); background: var(--bg); width: min(760px, calc(100vw - 32px)); } dialog::backdrop { background: rgba(23, 33, 43, .45); } dialog img { display: block; max-width: 100%; max-height: 60vh; margin: 10px auto; } dialog textarea { height: 40vh; margin: 10px 0; } dialog h3 { margin: 0; }
+dialog.tut { width: calc(100vw - 32px); max-width: none; height: calc(100vh - 32px); max-height: none; padding: 0; } dialog.tut[open] { display: flex; flex-direction: column; } dialog.tut header { display: flex; justify-content: space-between; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--line); } dialog.tut iframe { flex: 1; border: 0; width: 100%; }
+.hosted #detachBtn { display: none; }
+#big_input .drop { padding: clamp(18px, 3.5vh, 34px) 20px clamp(22px, 4vh, 38px); } .drop .mark { display: block; height: clamp(96px, 23vh, 210px); width: auto; max-width: 92%; object-fit: contain; margin: 0 auto clamp(12px, 2.5vh, 24px); opacity: .3; mix-blend-mode: multiply; pointer-events: none; }
+</style>
+<script defer src="lib/plotly-basic-2.18.0.min.js"></script>
+<script defer src="eprfit.js"></script>
+<script defer src="eprfit-examples.js"></script>
+<script defer src="eprfit-ui.js"></script>
+</head>
+<body>
+<header id="appbar"><a class="brand" href="#" onclick="window.scrollTo(0,0);return false"><img src="data:image/png;base64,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" width="155" height="66" alt="visualEPR"></a>
+<nav><a href="visualEPR_tutorial.html" target="_blank" onclick="return openTutorial()">Tutorial</a><a href="#projects">Projects</a><a href="#about">About</a><a href="#wsPanel" id="backLink" onclick="attachPanel();return false">Bring panel back</a></nav></header>
+
+<main id="workspace">
+<section id="wsView" aria-label="Spectrum">
+  <div id="big_input">
+    <h2>Open an EPR spectrum</h2>
+    <label class="drop"><input type="file" id="anyfile" multiple onchange="openFiles(this.files);this.value=''"><img class="mark" src="data:image/png;base64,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" alt=""><b>Drop files here or click to choose</b><span>Bruker (.DSC + .DTA, .PAR + .SPC), JEOL, Magnettech, Adani, JCAMP-DX, CSV, text</span></label>
+    <div class="msg bad" id="startMsg" role="alert"></div>
+    <h3>Or start with an example</h3>
+    <div id="exampleCards"></div>
+  </div>
+  <input type="file" id="inputfile" hidden>
+  <div id="graphDiv" style="display: none;"></div>
+  <div id="manip_opt" class="toolbar" style="display: none;">
+    <button class="button" onclick="resetAnnot()" title="Remove the labels made by clicking on the spectrum">Clear labels</button>
+    <button class="button" onclick="replot()" title="Load the files again">Replot</button>
+    <button class="button" onclick="removefirst()">Remove first trace</button>
+    <button class="button" onclick="removelast()">Remove last trace</button>
+    <button class="button" onclick="resample()">Resample to 1024</button>
+    <label title="Distance between the traces">Stack traces <input type="number" id="panorama1" name="panorama1" value="0" step="0.1" oninput="overlap1()"></label>
+    <button class="button" onclick="reloadApp()">Start over</button>
+  </div>
+  <div id="graphDiv1" style="display: none;"></div>
+  <div id="introTxt" hidden></div><div id="introTxt1" hidden></div>
+</section>
+
+<section id="wsAniso"><div id="anisoPanel" style="display:none"></div></section>
+
+<aside id="wsPanel" aria-label="Tools">
+<div id="input_stuff">
+<div class="panelTools"><button class="button" id="detachBtn" onclick="togglePanelWindow()">Open in separate window</button><select id="exampleSel" aria-label="Load an example" onchange="loadExample(this.value);this.selectedIndex=0"><option value="">Load an example …</option></select></div>
+<div class="tabs" role="tablist"><button role="tab" data-tab="1" onclick="openTab(1)">Load</button><button role="tab" data-tab="2" onclick="openTab(2)">Process</button><button role="tab" data-tab="3" onclick="openTab(3)">Simulate</button><button role="tab" data-tab="4" onclick="openTab(4)">Auto-fit</button><button role="tab" data-tab="5" onclick="openTab(5)">Export</button></div>
+
+<div name="inputbox" id="eprparam_box" style="display: none;"><input type="number" id="h" value="6.626069e-34"><input type="number" id="mu" value="9.274010e-28"><input type="number" id="ge" value="2.0023"></div>
+
+<div name="inputbox" id="eprspectra_input_param">
+  <label class="drop"><input type="file" id="anyfile2" multiple onchange="openFiles(this.files);this.value=''"><b>Add files</b><span>The format is recognized from the file name. Select files that belong together, such as .DSC and .DTA, at the same time.</span></label>
+  <div class="msg" id="loadMsg" role="status"></div>
+  <div class="grid2" style="margin-top:14px"><label class="field full"><span>Frequency for text files, CSV and JCAMP-DX / GHz (set before loading)</span><input type="number" id="freqGHz" name="freqGHz" value="9.867769" step="0.001"></label></div><input type="hidden" id="freq" name="freq">
+  <details><summary>Choose the format yourself</summary>
+    <details class="fmt"><summary>Text (.ASCII, .txt)</summary><div><p class="hint">Columns: index, field (G), intensity, separated by spaces or tabs. The first two rows are the description.</p><input type="file" accept=".ASCII,.ascii,.txt" id="inputfile2"><button class="button" onclick="readfile2()">Load files</button></div></details>
+    <details class="fmt"><summary>CSV</summary><div><p class="hint">Columns: field (G), g factor, intensity of spectrum 1, 2, … The first row holds frequency (GHz) and source, the second row the names.</p><input type="file" accept=".csv" id="inputfileCSV"><button class="button" onclick="readfileCSV()">Load files</button></div></details>
+    <details class="fmt"><summary>JCAMP-DX (.jdx, .dx)</summary><div><input type="file" accept=".jdx,.JDX,.dx,.DX" id="inputfileJCAMP"><button class="button" onclick="readfileJCAMP()">Load files</button></div></details>
+    <details class="fmt"><summary>Bruker BES<sup>3</sup>T (.DSC, .DTA, .YGF)</summary><div><label class="field"><span>.DSC</span><input type="file" accept=".dsc,.DSC" id="inputfileDSC"></label><label class="field"><span>.DTA</span><input type="file" accept=".dta,.DTA" id="inputfileDTA"></label><label class="field"><span>.YGF (2D data only)</span><input type="file" accept=".ygf,.YGF" id="inputfileYGF"></label><button class="button" id="read_DSC_DTA" onclick="readfileDSC()">Load files</button></div></details>
+    <details class="fmt"><summary>Bruker ESP / WinEPR (.PAR, .SPC)</summary><div><label class="field"><span>.PAR</span><input type="file" accept=".par,.PAR" id="inputfilePAR"></label><label class="field"><span>.SPC</span><input type="file" accept=".sec,.SEC,.spc,.SPC" id="inputfileSPC"></label><button class="button" onclick="readfilePAR()">Load files</button></div></details>
+    <details class="fmt"><summary>JEOL</summary><div><input type="file" id="inputfileJEOL"><button class="button" onclick="readfileJEOL()">Load files</button></div></details>
+    <details class="fmt"><summary>Magnettech (.xml)</summary><div><input type="file" id="inputfileMTXML" accept=".XML,.xml"><button class="button" onclick="readfileMTXML()">Load files</button></div></details>
+    <details class="fmt"><summary>Adani / Linev (.json)</summary><div><input type="file" id="inputfileJSON" accept=".JSON,.json"><button class="button" onclick="readfileJSON()">Load files</button></div></details>
+  </details>
+</div>
+
+<div name="inputbox" id="spectraoptions_param" style="display: none;">
+  <p class="hint">All steps work on the last trace and add the result as a new trace.</p>
+  <div class="group" id="baselinecorrdiv"><h3>Baseline and scale</h3><div class="btns"><button class="button" id="baselinecorr" onclick="baselineFunc()">Baseline correction</button><button class="button" id="normalize" onclick="normalizeFunc()">Normalize</button><button class="button" onclick="residualFunc()">Show residual</button></div></div>
+  <div class="group" id="filtering"><h3>Smoothing</h3>
+    <div class="apply"><label for="p_smooth">Moving average, points</label><input type="number" id="p_smooth" name="smooth" min="1" value="5" step="1" max="21"><button class="button" id="movingavg" onclick="movingavgFunc()">Apply</button></div>
+    <div class="apply"><label for="p_savgol">Savitzky–Golay, points</label><input type="number" id="p_savgol" name="smoothSAVGOL" min="5" value="5" step="2" max="21"><button class="button" id="savgol" onclick="savgolFunc()">Apply</button></div>
+    <div class="apply"><label for="p_noise" title="Share of the height around the baseline that is ignored">Noise reduction, threshold</label><input type="number" id="p_noise" name="noise" value="0.04" min="0" max="0.2" step="0.01"><button class="button" id="noisecan" onclick="noisecanFunc()">Apply</button></div></div>
+  <div class="group" id="integderiv"><h3>Integral and derivative</h3><div class="btns"><button class="button" id="derivations" onclick="derivFunc()">First derivative</button><button class="button" id="integration" onclick="integFunc()">First integral</button></div></div>
+  <div class="group" id="tracemanipu"><h3>Traces</h3><div class="btns"><button class="button" onclick="removefirst()">Remove first trace</button><button class="button" onclick="removelast()">Remove last trace</button><button class="button" onclick="resample()">Resample to 1024</button><button class="button" onclick="resetAnnot()">Clear labels</button><button class="button" onclick="replot()">Replot</button><button class="button" onclick="selecttraces()">List traces</button><button class="button" onclick="reloadApp()">Start over</button></div><div id="traces"></div>
+    <label class="apply" style="grid-template-columns:1fr 74px" title="Distance between the traces">Stack traces, offset<input type="number" id="panorama" name="panorama" value="0" step="0.1" oninput="overlap()"></label></div>
+</div>
+
+<div name="inputbox" id="eprsim_param" style="display: none;">
+  <div class="seg" id="simSeg"><button data-m="maneprinput" aria-pressed="true" onclick="simMode('maneprinput')">Manual input</button><button data-m="texteprinput" aria-pressed="false" onclick="simMode('texteprinput')">Text input</button><button data-m="vizeprinput" aria-pressed="false" onclick="simMode('vizeprinput')">Absorption</button></div>
+  <div id="maneprinput" style="display: block;">
+    <div class="grid2"><label class="field"><span>Frequency / GHz</span><input type="number" id="freqGHz2" placeholder="as loaded" step="0.001" oninput="simLive()"></label><label class="field"><span>Height of the simulation</span><input type="number" id="intensity" value="1" step="0.1" min="0" oninput="simLive()"></label></div>
+    <div id="simparam"></div>
+    <div class="btns"><button class="button primary" id="addcomp" onclick="addcomp();eprsim()">Add radical</button><button class="button" id="removecomp" onclick="removecomp();eprsim()">Remove radical</button></div>
+    <div class="btns"><button class="button" onclick="eprsim();anShow('sim')">Show anisotropy</button></div>
+  </div>
+  <div id="texteprinput" style="display: none;">
+    <label class="field"><span>Frequency / GHz</span><input type="number" id="freqGHz3" placeholder="as loaded" step="0.001"></label>
+    <label class="field" style="margin-top:10px"><span>Parameters (JSON)</span><textarea name="eprsiminp" id="eprsiminp" rows="14" spellcheck="false">[{"percent": 35,   
+"g": "2.008714",
+"equiv": ["1","1"],
+"hfc": ["1.8", "13.8"],
+"spin": ["0.5", "1"],
+"lor": "100",
+"width": "0.5"
+},{"percent": 65,   
+"g": "2.009184",
+"equiv": ["1"],
+"hfc": ["8"],
+"spin": ["1"],
+"lor": "100",
+"width": "0.7"
+}]</textarea></label>
+    <div class="btns"><button class="button primary" id="eprsim" onclick="eprsim()">Simulate</button><button class="button" onclick="eprsim();anShow('sim')">Show anisotropy</button></div>
+  </div>
+  <div id="vizeprinput" style="display: none;"><p class="hint">Adds the integrals of the current simulation to the plot.</p><div class="btns"><button class="button" id="abspec" onclick="abspec()">Absorption spectrum</button><button class="button" id="doublint" onclick="doublint()">Second integral</button></div></div>
+</div>
+
+<div name="inputbox" id="autofit_param" style="display: none;">
+  <p class="hint">Finds the model with the fewest radicals and magnetic nuclei that explains the spectrum.</p>
+  <div class="grid2">
+    <label class="field full"><span>Spectrum</span><select id="af_trace" onfocus="afTraces()"></select></label>
+    <label class="field"><span>Frequency / GHz</span><input type="number" id="af_freq" step="0.0001"></label>
+    <label class="field"><span title="Peak to peak">Modulation amplitude / G</span><input type="number" id="af_mod" min="0" step="0.01" placeholder="0"></label>
+  </div>
+  <div class="field"><span>Nuclei that may be present</span></div>
+  <div class="chips"><label><input type="checkbox" name="af_el" value="H" checked><span>H</span></label><label><input type="checkbox" name="af_el" value="N" checked><span>N</span></label><label title="13C satellites at natural abundance"><input type="checkbox" name="af_el" value="C" checked><span>C (nat.)</span></label><label><input type="checkbox" name="af_el" value="Cl"><span>Cl</span></label><label><input type="checkbox" name="af_el" value="F"><span>F</span></label><label><input type="checkbox" name="af_el" value="P"><span>P</span></label><label><input type="checkbox" name="af_el" value="Br"><span>Br</span></label><label><input type="checkbox" name="af_el" value="D"><span>D</span></label></div>
+  <div class="grid2"><label class="field full"><span>Sample</span><select id="af_regime"><option value="solution">solution (isotropic, m-dependent widths)</option><option value="powder">powder / frozen (g and A tensors)</option><option value="auto">either (slower)</option><option value="isotropic">isotropic, uniform widths</option></select></label>
+    <label class="field"><span>Radicals, at most</span><input type="number" id="af_maxrad" value="3" min="1" max="5"></label></div>
+  <label class="check"><input type="checkbox" id="af_zoom"> Fit only the zoomed field range</label>
+  <details><summary>Search settings</summary><div class="grid2">
+    <label class="field"><span>Nuclear groups per radical, at most</span><input type="number" id="af_maxnuc" value="4" min="0" max="6"></label>
+    <label class="field"><span>Equivalent nuclei, at most</span><input type="number" id="af_maxeq" value="12" min="1" max="18"></label>
+    <label class="field"><span>g from</span><input type="number" id="af_gmin" value="2.000" step="0.001"></label>
+    <label class="field"><span>g to</span><input type="number" id="af_gmax" value="2.015" step="0.001"></label>
+    <label class="field" title="Misfit smaller than this share of the spectrum height never justifies another radical or nucleus"><span>Ignore misfit below / % of height</span><input type="number" id="af_tol" value="0.5" min="0" step="0.1"></label>
+    <label class="field" title="Evidence (difference in Bayesian information criterion) needed for a more complex model"><span>Evidence needed / ΔBIC</span><input type="number" id="af_thr" value="10" min="0" step="1"></label>
+    <label class="field"><span>Baseline polynomial order</span><input type="number" id="af_base" value="1" min="0" max="4"></label></div></details>
+  <div class="btns"><button class="button primary" id="af_run" onclick="afRun()">Find simplest model</button><button class="button" id="af_refine" onclick="afRefineManual()" title="Optimizes your manual model without changing its structure">Refine current simulation</button><button class="button" id="af_stop" style="display:none" onclick="afStop()">Stop</button></div>
+  <div class="progress" style="display:none"><div id="af_bar"></div></div>
+  <div id="af_status" role="status"></div>
+  <div id="af_result"></div>
+  <div id="af_after" style="display:none"><div class="btns"><button class="button" onclick="anShow('fit')">Show anisotropy</button><button class="button" onclick="afToManual()">Copy to manual input</button><button class="button" onclick="afReport()">Download fit report</button></div></div>
+</div>
+
+<div name="inputbox" id="export_options" style="display: none;">
+  <div class="group" id="graph_options"><h3>Graph</h3>
+    <div class="grid2"><label class="field full"><span>File name</span><input type="text" id="filename_graph" value="epr_spectra"></label><label class="field"><span>Width / px</span><input type="number" id="PICwidth" value="600"></label><label class="field"><span>Height / px</span><input type="number" id="PICheight" value="600"></label><label class="field"><span>Scale</span><input type="number" id="PICscale" value="4"></label></div>
+    <div class="btns" style="gap:18px"><label class="check"><input type="radio" checked id="svg" name="PICtype" value="svg"> SVG</label><label class="check"><input type="radio" id="png" name="PICtype" value="png"> PNG</label><label class="check"><input type="checkbox" id="legend_show" checked> Show legend</label></div>
+    <button class="button primary" id="downloadgraph" onclick="dwngraph()">Download graph</button></div>
+  <div class="group" id="data_options" style="margin-top:16px"><h3>Data</h3><div class="grid2"><label class="field full"><span>File name</span><input type="text" id="filename" value="output_epr"></label></div><button class="button primary" id="downloaddata" onclick="downloadData()">Download data (CSV)</button></div>
+  <div id="demo" style="display:none"></div>
+</div>
+</div>
+</aside>
+</main>
+
+<footer id="about"><div>
+<section><h3>About visualEPR</h3><p>A web-based program for the visualization and analysis of EPR spectra. Your data stay on your computer.</p><!--local--><p>Example files: <a href="example.ASCII" target="_blank">ASCII</a>, <a href="example.DTA" target="_blank">.DTA</a>, <a href="example.DSC" target="_blank">.DSC</a>, <a href="example.YGF" target="_blank">.YGF</a></p><!--/local--></section>
+<section><h3>Credits</h3><p><b>Authors:</b> <a href="https://scholar.google.com/citations?hl=en&user=BBURjcwAAAAJ&view_op=list_works&sortby=pubdate" target="_blank" rel="noopener">Davor Šakić</a>, Gabrijel Zubčić, Tin Weitner, Stjepan Bićanić (testing) and Erim Bešić.</p><p><b>Simulation code:</b> <a href="https://www.york.ac.uk/chemistry/staff/academic/a-c/vchechik/" target="_blank" rel="noopener">Victor Chechik</a>, <a href="https://www.eprsimulator.org" target="_blank" rel="noopener">EPRsimulator</a>.</p><p><b>Valuable help:</b> Jiangyang You (advice and recording of spectra) and Valerije Vrček (discussion and testing).</p></section>
+<section><h3>Disclaimer</h3><p>The software and results are provided "AS IS", without warranty of any kind, express or implied. In no event shall the authors or copyright holders be liable for any claim, damages or other liability. Good luck!</p><p>© 2021–2027 <a href="http://sw.pharma.hr/light-n-ring" target="_blank" rel="noopener">LIGHT-N-RING</a>. All rights reserved.<br>Contact: Davor Šakić, <a href="mailto:dsakic@pharma.hr?subject=visualEPR">dsakic@pharma.hr</a></p></section>
+<section id="projects"><h3>Projects</h3><ul><li><b><a href="http://sw.pharma.hr/light-n-ring" target="_blank">LIGHT-N-RING</a></b><span>Light-driven functionalization of unreactive sites using oxidative amination</span><small>Croatian Science Foundation, UIP-2020-02-4857</small></li><li><b>PharmaEco</b><span>The environmental fate of pharmaceuticals of concern: experimental and computational study of degradation products and their ecotoxicological properties</span><small>Croatian Science Foundation, IP-2022-10-2634</small></li><li><b>AEPRFCNC</b><span>Application of electron paramagnetic resonance spectroscopy in the study of ferrocenoyl-nucleobase conjugates</span><small>Croatian Science Foundation, IP-2025-02-8382</small></li><li><b>FarmInova</b><span>Project at the Faculty of Pharmacy and Biochemistry, University of Zagreb</span><small>European Regional Development Fund, KK.01.1.1.02.0021</small></li><li><b>Supek</b><span>Computational resources: Advanced Computing Service, University of Zagreb University Computing Centre (SRCE)</span><small>European Union, KK.01.1.1.08.0001</small></li></ul></section>
+<div class="logos"><a href="https://www.pharma.unizg.hr" target="_blank" rel="noopener"><img src="logo_unizg.svg" alt="University of Zagreb" width="86" height="86"></a><a href="https://www.pharma.unizg.hr" target="_blank" rel="noopener"><img src="logo_fbf.svg" alt="University of Zagreb, Faculty of Pharmacy and Biochemistry" width="265" height="59"></a><a href="http://www.hrzz.hr" target="_blank" rel="noopener"><img src="hrzz_logo.png" alt="Croatian Science Foundation" width="138" height="64"></a><a href="http://sw.pharma.hr/light-n-ring" target="_blank" rel="noopener"><img src="logo_txt.png" alt="LIGHT-N-RING" width="228" height="40"></a></div>
+</div></footer>
+
+<script>
+/* the only three helpers this page needs from lodash */
+var _ = { max: function (a) { var m; for (var k = 0; k < a.length; k++) { var v = a[k]; if (v != null && (m === undefined ? v === v : v > m)) m = v; } return m; }, min: function (a) { var m; for (var k = 0; k < a.length; k++) { var v = a[k]; if (v != null && (m === undefined ? v === v : v < m)) m = v; } return m; }, mean: function (a) { var s = 0; for (var k = 0; k < a.length; k++) s += a[k]; return a.length ? s / a.length : NaN; } };
+
+
+function base64toFloat(num){
+//const base64Str = num; // Base64 string representing a float64 number
+const binaryStr = atob(num); // Decode base64 string to binary string
+const buffer = new ArrayBuffer(8); // Create an ArrayBuffer with 8 bytes (float64 size)
+const view = new DataView(buffer); // Create a DataView to read/write bytes
+
+// Write the bytes from binary string into the buffer using DataView
+for (let i = 0; i < 8; i++) {
+  view.setUint8(i, binaryStr.charCodeAt(i));
+}
+
+// Read the float64 number from the buffer using DataView
+const float64Arr = new Float64Array(buffer);
+const decodedNum = float64Arr[0]; // Get the decoded float64 number
+return decodedNum; // Output: 2.718281828459045
+
+}
+
+function readfileJSON() {
+  let fileReader = new FileReader();
+  fileReader.onload = function () {
+    var inputAdani = JSON.parse(fileReader.result);
+    var freq = inputAdani.MwFrequencyKHz*1000;
+    var phase_angle = inputAdani.PhaseRadians;
+    var names = [inputAdani.ExperimentOptions.ExperimentName+" sum"];
+    //var num2Dpoint = inputAdani.ExperimentOptions.Count2D;
+    var num2Dpoint = 1;
+    var centerfield = inputAdani.ExperimentOptions.CommonOptions.CenterMagneticField*10;
+    var sweep = inputAdani.ExperimentOptions.CommonOptions.SweepWidth*10;
+    var points = inputAdani.ExperimentOptions.CommonOptions.PointsCount;
+    var xmin = centerfield - (sweep/2);
+    var array_x = [];
+    var array_y = [];
+    array_y[0] = [];
+    //array_y[1] = [];
+    //array_y[2] = [];
+    for (i=0;i<points;i++){
+      array_x.push(xmin+i*(sweep/(points-1)));
+      //array_y[0].push(inputAdani.Values[0].Values[i].Points[0]);
+      //array_y[1].push(inputAdani.Values[0].Values[i].Points[1]);
+      array_y[0].push(inputAdani.Values[0].Values[i].Points[1]*Math.sin(phase_angle)+inputAdani.Values[0].Values[i].Points[0]*Math.cos(phase_angle));
+    }
+reportData(array_x,array_y,freq,names,num2Dpoint);
+  }
+  fileReader.readAsText(document.querySelector('#inputfileJSON').files[0]);
+}
+
+
+const SQZ_digits = {
+    '@': '+0', 'A': '+1', 'B': '+2', 'C': '+3', 'D': '+4', 'E': '+5', 'F': '+6', 'G': '+7', 'H': '+8', 'I': '+9',
+    'a': '-1', 'b': '-2', 'c': '-3', 'd': '-4', 'e': '-5', 'f': '-6', 'g': '-7', 'h': '-8', 'i': '-9',
+    '+': '+', '-': '-', ',': ' '
+};
+const DIF_digits = {
+    '%': 0, 'J': 1, 'K': 2, 'L': 3, 'M': 4, 'N': 5, 'O': 6, 'P': 7, 'Q': 8, 'R': 9,
+    'j': -1, 'k': -2, 'l': -3, 'm': -4, 'n': -5, 'o': -6, 'p': -7, 'q': -8, 'r': -9
+};
+const DUP_digits = {
+    'S': 1, 'T': 2, 'U': 3, 'V': 4, 'W': 5, 'X': 6, 'Y': 7, 'Z': 8, 's': 9
+};
+
+function parseJcamp(jcamp) {
+    const lines = jcamp.split('\n');
+    const data = {};
+    let currentKey = '';
+    let readingData = false;
+    let dataLines = [];
+
+    lines.forEach(line => {
+        if (line.startsWith('##XYDATA')) {
+            readingData = true;
+        } else if (line.startsWith('##END=')) {
+            readingData = false;
+        }
+
+        if (readingData && !line.startsWith('##')) {
+            dataLines.push(line);
+        } else if (line.startsWith('##')) {
+            const keyValue = line.substring(2).split('=');
+            if (keyValue.length === 2) {
+                const key = keyValue[0].trim();
+                const value = keyValue[1].trim();
+                data[key] = value;
+                currentKey = key;
+            }
+        } else if (line.startsWith(' ')) {
+            data[currentKey] += ' ' + line.trim();
+        }
+    });
+
+    data['dataLines'] = dataLines.join('');
+    return data;
+}
+
+function get_value(num, is_dif, vals) {
+    let n = parseFloat(num);
+    if (is_dif) {
+        let lastval = vals[vals.length - 1];
+        return n + lastval;
+    }
+    return n;
+}
+
+function jcampParse(line) {
+    line = line.trim();
+
+    let datavals = [];
+    let num = "";
+    let DIF = false;
+
+    line = line.split(/\s+/).join(' ');
+
+    for (let c of line) {
+        if (c in DUP_digits) {
+            let prev_c = datavals[datavals.length - 1];
+            let mul = DUP_digits[c];
+            datavals.push(...Array(mul - 1).fill(prev_c));
+        } else if (c in SQZ_digits) {
+            if (num) {
+                datavals.push(get_value(num, DIF, datavals));
+                num = "";
+            }
+            num = SQZ_digits[c];
+        } else if (c in DIF_digits) {
+            if (num) {
+                datavals.push(get_value(num, DIF, datavals));
+                num = "";
+            }
+            num = DIF_digits[c].toString();
+            DIF = true;
+        } else if (c === ' ') {
+            if (num) {
+                datavals.push(get_value(num, DIF, datavals));
+                num = "";
+            }
+            DIF = false;
+        } else if (c === '.' || !isNaN(c)) {
+            num += c;
+        }
+    }
+
+    if (num) {
+        datavals.push(get_value(num, DIF, datavals));
+    }
+    return datavals;
+}
+
+function cleanData(values) {
+    return values.filter(value => !isNaN(value) && value !== null && value !== undefined);
+}
+
+function extractXYData(data) {
+    const xValues = [];
+    const yValues = [];
+    const xFactor = parseFloat(data['XFACTOR']) || 1;
+    const yFactor = parseFloat(data['YFACTOR']) || 1;
+    const xyData = data['dataLines'] || '';
+
+    let currentX = parseFloat(data['FIRSTX']);
+    const xyLines = xyData.match(/.{1,80}/g);  // Splitting data into lines of 80 characters each
+
+    xyLines.forEach(line => {
+        const datavals = jcampParse(line);
+        datavals.forEach((val, index) => {
+            if (index === 0) {
+                currentX = val;
+            } else {
+                xValues.push(currentX * xFactor);
+                yValues.push(val * yFactor);
+                currentX += parseFloat(data['XFACTOR']);
+            }
+        });
+    });
+
+    return { xValues: cleanData(xValues), yValues: cleanData(yValues) };
+}
+
+function readfileMTXML() {
+  let fileReader = new FileReader();
+  fileReader.onload = function () {
+    var lines = fileReader.result.split("\n").filter(line => line.trim() !== "").filter(line => !line.startsWith("*")).filter(line => !line.startsWith("#"));
+    var curvesRaw = [];
+     for (var i=0;i<lines.length;i++){
+      var tip = lines[i].trim().split(/\s+/);
+      var tipall = []
+      if (tip[0].startsWith('<Measurement')) {
+        tip.shift();
+        for (j=0;j<tip.length;j++){
+        var tip1 = tip[j].replace(/['"]+/g, '').split('=');
+        tipall.push([tip1[0],tip1[1]]);
+        }
+        var mtxml_param = Object.fromEntries(tipall);
+      }
+      if (tip[tip.length-1].endsWith('</Curve>')) {
+        var curve = [];
+        for (j=0;j<tip.length;j++){
+          curve.push(tip[j].trim().replace(/>+/g, ' ').replace(/<+/g, ' ').trim().split(/\s+/));
+        }
+        curvesRaw.push(curve);
+      }
+    }
+    var data = [];
+    for (k=0;k<curvesRaw.length;k++){
+      var tipall = [];
+      for (n=1;n<curvesRaw[k].length-1;n++){
+        var test = curvesRaw[k][n];
+        var tip = test[0].replace(/['"]+/g, '').split('=');
+        tipall.push([tip[0],tip[1]]);
+      }
+      var curveparam = Object.fromEntries(tipall);
+      var datapointsRaw = curvesRaw[k][curvesRaw[k].length-1][1];
+      var datapointsRawsplit = datapointsRaw.split('=');
+      var datapoints = [];
+      for (m=0;m<datapointsRawsplit.length;m++){
+        datapoints.push(base64toFloat(datapointsRawsplit[m]));
+      }
+      data.push({param:curveparam,datapoints:datapoints});
+    }
+    var mtmod = fileReader.result.match(/Name="Modulation"[^>]*>([^<]+)</); if (mtmod) autofit.modPending = 10*Number(mtmod[1]);
+    var names = [mtxml_param.Name];
+    var num2Dpoint = 1;
+    var freq = Number(mtxml_param.MwFreq)*1000000000;
+    var xaxis_name = mtxml_param.XDatasource;
+    var yaxis_name = mtxml_param.YDatasource;
+    var xaxis_data_all = [];
+    var yaxis_data = [];
+    for (l=0;l<data.length;l++){
+      if(data[l].param.YType == xaxis_name){
+        xaxis_data_all = data[l].datapoints;
+        xaxis_data_all.pop();
+      }
+      if(data[l].param.YType == yaxis_name){
+        yaxis_data = data[l].datapoints;
+        yaxis_data.pop();
+      }      
+    }
+    var xmin = xaxis_data_all[0];
+    var xmax = xaxis_data_all[xaxis_data_all.length-1];
+    var xpts = yaxis_data.length-1;
+    var step = (xmax-xmin)*10/xpts;
+    var array_x = [];
+    for (t=0;t<xpts;t++){
+      array_x.push(xmin*10+step*t);
+    }
+    var array_y = [yaxis_data];
+reportData(array_x,array_y,freq,names,num2Dpoint);
+  }
+  fileReader.readAsText(document.querySelector('#inputfileMTXML').files[0]);
+}
+
+
+function readfileJEOL(){
+  let fileReader = new FileReader();
+  fileReader.onload = function () {
+    var array_x = [];
+    var freq;
+    var title;
+    var num2Dpoint = [];
+    var data = new Int16Array(fileReader.result);
+    var view = new DataView(data.buffer);
+    let floats = [];
+    var array_y = [];
+    let asciiData = '';
+    for (let i=7158;i<7168;i ++){
+    const byte = view.getUint8(i);
+    asciiData += String.fromCharCode(byte);
+    //var nospec = view.getInt32(i,true);
+    }
+    let asciiData1 = '';
+    for (let i=16;i<32;i ++){
+    const byte = view.getUint8(i);
+    asciiData1 += String.fromCharCode(byte);
+    //var nospec = view.getInt32(i,true);
+    }
+    title=asciiData1.split(String.fromCharCode(0))[0].trim() || 'JEOL';
+    freq=Number(asciiData)*1000000;
+    for (let i=88;i<92;i += 4){
+    var nospec = view.getInt32(i,true);
+    }
+    for (let i=92;i<96;i += 4){
+    var xpts = view.getInt32(i,true);
+    }
+    for (let i=112;i<120;i += 8){
+    var xmin = view.getFloat32(i,true);
+    }
+    for (let i=184;i<192;i += 8){
+    var xmax = view.getFloat32(i,true);
+    }  
+    var step = (xmax-xmin)*10/xpts;
+    for (i=0;i<xpts;i++){
+      array_x.push(xmin*10+step*i);
+    }
+    for(i=0;i<nospec;i++){
+      num2Dpoint.push(i);
+    }
+    for (let i=9500;i<data.length;i += 4){
+    var float64 = view.getFloat32(i,true);
+    floats.push(float64);
+    }
+    var nopoint1d = floats.length/num2Dpoint.length;
+    var names = [];
+    for (i=0;i<num2Dpoint.length;i++){
+      //names.push((title+" "+num2Dpoint[i]));
+      if(num2Dpoint.length>1){
+      names.push(num2Dpoint[i]);
+      }else{
+      names.push(title);
+      }
+      array_y[i] = [];
+      for (j=0;j<nopoint1d;j++){
+        array_y[i].push(floats[i*nopoint1d+j]);
+      }
+    }
+
+      var array_x1 = array_x;
+      var array_y1 = array_y;
+
+    reportData(array_x1,array_y1,freq,names,num2Dpoint);
+    }
+  fileReader.readAsArrayBuffer(document.querySelector('#inputfileJEOL').files[0]);
+}
+
+
+
+function readfileDSC(){
+  let fileReader = new FileReader();
+  fileReader.onload = function () {
+    let regex = /^\s*$(?:\r\n?|\n)/gm;
+    var lines = fileReader.result.split("\n").filter(line => line.trim() !== "").filter(line => !line.startsWith("*")).filter(line => !line.startsWith("#"));
+    var tipall = [];
+    for (var i=0;i<lines.length;i++){
+      var tip = lines[i].split(/\s+/);
+      var tip0 = tip.shift();
+      tipall.push([tip0,tip]);
+    }
+    const entries = new Map(tipall);
+    const desc = Object.fromEntries(entries);
+    var xmin = Number(desc.XMIN);
+    var xpts = Number(desc.XPTS);
+    var xwid = Number(desc.XWID);
+    var freq = Number(desc.MWFQ);
+    if (desc.ModAmp) autofit.modPending = Number(desc.ModAmp[0]);
+    //document.getElementById('freq') = freq;
+    var array_x = [];
+    for (var i=0;i<xpts;i++){
+      array_x.push(xmin+i*(xwid/xpts));
+    }
+    var nameDSC = document.getElementById('inputfileDSC').files[0].name.replace(/\.[^/.]+$/, "").toString();
+    var nameDTA  = document.getElementById('inputfileDTA').files[0].name.replace(/\.[^/.]+$/, "").toString();
+    var varYGF = document.getElementById('inputfileYGF');
+    if (varYGF && varYGF.value){
+      var nameYGF=varYGF.files[0].name.replace(/\.[^/.]+$/, "").toString();
+    } else {
+      var nameYGF = null;
+    }
+    if (nameDTA == nameYGF){
+    if (nameDTA == nameDSC){
+    readfileYGF(array_x,freq,nameDTA);
+    }else{
+     alert("Files .DTA and .DSC do NOT MATCH");
+    }
+    } else {
+    var num2Dpoint = [0];
+    if (nameDTA == nameDSC){
+    readfileDTA(array_x,freq,nameDTA,num2Dpoint);
+    }else{
+      alert("Files .DTA and .DSC do NOT MATCH");
+    }
+    }
+
+  }
+  fileReader.readAsText(document.querySelector('#inputfileDSC').files[0]);
+}
+
+
+function readfilePAR(){
+  let fileReader = new FileReader();
+  fileReader.onload = function () {
+    let regex = /^\s*$(?:\r\n?|\n)/gm;
+    var lines = fileReader.result.split("\n").filter(line => line.trim() !== "").filter(line => !line.startsWith("*")).filter(line => !line.startsWith("#"));
+    var tipall = [];
+    for (var i=0;i<lines.length;i++){
+      var tip = lines[i].split(/\s+/);
+      for (var j=0; j<tip.length; j=j+2){
+              tipall.push([tip[j],tip[j+1]]);
+      }
+    }
+    const entries = new Map(tipall);
+    const desc = Object.fromEntries(entries);
+    //const desc = Object.fromEntries(tipall);
+    //    var xmin = Number(desc.XMIN);
+    //    var xpts = Number(desc.XPTS);
+    //    var xwid = Number(desc.XWID);
+    //    var freq = Number(desc.MWFQ);
+    //    //document.getElementById('freq') = freq;
+    var xpts = Number(desc.ANZ);
+    var xwid = Number(desc.HSW);
+    var xmin = Number(desc.EMF);
+    var freq = Number(desc.MF)*1000000000;
+    if (desc.RMA) autofit.modPending = Number(desc.RMA);
+    var dos = desc.DOS;
+    if ( isNaN(xpts) ){
+      xpts=1024;
+    }
+    if ( isNaN(xmin)){
+      xmin = Number(desc.HCF) - 0.5*xwid;
+    }
+    var array_x = [];
+    for (var i=0;i<xpts;i++){
+      array_x.push(xmin+i*(xwid/xpts));
+    }
+    var nameDSC = document.getElementById('inputfilePAR').files[0].name.replace(/\.[^/.]+$/, "").toString();
+    var nameDTA  = document.getElementById('inputfileSPC').files[0].name.replace(/\.[^/.]+$/, "").toString();
+    var varYGF = document.getElementById('inputfileYGFold');
+    if (varYGF && varYGF.value){
+      var nameYGF=varYGF.files[0].name.replace(/\.[^/.]+$/, "").toString();
+    } else {
+      var nameYGF = null;
+    }
+    if (nameDTA == nameYGF){
+    if (nameDTA == nameDSC){
+    readfileYGF(array_x,freq,nameDTA);
+    }else{
+     alert("Files .PAR and .SPC do NOT MATCH");
+    }
+    } else {
+    var num2Dpoint = [0];
+    if (nameDTA == nameDSC){
+      if( desc.DOS == "Format"){
+        readfileSPC_DOS(array_x,freq,nameDTA,num2Dpoint);
+      }else{
+        readfileSPC(array_x,freq,nameDTA,num2Dpoint);
+      }
+    }else{
+      alert("Files .PAR and .SPC do NOT MATCH");
+    }
+    }
+
+  }
+  fileReader.readAsText(document.querySelector('#inputfilePAR').files[0]);
+}
+
+
+function readfileSPC_DOS(array_x,freq,title,num2Dpoint){
+  let fileReader = new FileReader();
+  fileReader.onload = function () {
+    var data = new Int8Array(fileReader.result);
+    var view = new DataView(data.buffer);
+    let floats = [];
+    var array_y = [];
+    for (let i=0;i<data.length;i += 4){
+    //  NEW BRUKER FORMAT!!!
+    var float64 = view.getFloat32(i,true);
+    //var float64 = hex2float(view);
+    floats.push(float64);
+    }
+    var nopoint1d = floats.length/num2Dpoint.length;
+    var names = [];
+    for (i=0;i<num2Dpoint.length;i++){
+      //names.push((title+" "+num2Dpoint[i]));
+      if(num2Dpoint.length>1){
+      names.push(num2Dpoint[i]);
+      }else{
+      names.push(title);
+      }
+      array_y[i] = [];
+      for (j=0;j<nopoint1d;j++){
+        array_y[i].push(floats[i*nopoint1d+j]);
+      }
+    }
+    reportData(array_x,array_y,freq,names,num2Dpoint);
+    }
+  fileReader.readAsArrayBuffer(document.querySelector('#inputfileSPC').files[0]);
+}
+
+function readfileSPC(array_x,freq,title,num2Dpoint){
+  let fileReader = new FileReader();
+  fileReader.onload = function () {
+    var data = new Int8Array(fileReader.result);
+    var view = new DataView(data.buffer);
+    let floats = [];
+    var array_y = [];
+    for (let i=0;i<data.length;i += 4){
+    // OLD BRUKER FORMAT!!!
+    var float64 = view.getInt32(i,false);
+    floats.push(float64);
+    }
+    var nopoint1d = floats.length/num2Dpoint.length;
+    var names = [];
+    for (i=0;i<num2Dpoint.length;i++){
+      //names.push((title+" "+num2Dpoint[i]));
+      if(num2Dpoint.length>1){
+      names.push(num2Dpoint[i]);
+      }else{
+      names.push(title);
+      }
+      array_y[i] = [];
+      for (j=0;j<nopoint1d;j++){
+        array_y[i].push(floats[i*nopoint1d+j]);
+      }
+    }
+    reportData(array_x,array_y,freq,names,num2Dpoint);
+    }
+  fileReader.readAsArrayBuffer(document.querySelector('#inputfileSPC').files[0]);
+}
+
+function readfileDTA(array_x,freq,title,num2Dpoint){
+  let fileReader = new FileReader();
+  fileReader.onload = function () {
+    var data = new Uint8Array(fileReader.result);
+    var view = new DataView(data.buffer);
+    let floats = [];
+    var array_y = [];
+    for (let i=0;i<data.length;i += 8){
+    var float64 = view.getFloat64(i,false);
+    floats.push(float64);
+    }
+    var nopoint1d = floats.length/num2Dpoint.length;
+    var names = [];
+    for (i=0;i<num2Dpoint.length;i++){
+      //names.push((title+" "+num2Dpoint[i]));
+      if(num2Dpoint.length>1){
+      names.push(num2Dpoint[i]);
+      }else{
+      names.push(title);
+      }
+      array_y[i] = [];
+      for (j=0;j<nopoint1d;j++){
+        array_y[i].push(floats[i*nopoint1d+j]);
+      }
+    }
+    reportData(array_x,array_y,freq,names,num2Dpoint);
+    }
+  fileReader.readAsArrayBuffer(document.querySelector('#inputfileDTA').files[0]);
+}
+
+
+function readfileYGF(array_x,freq,nameDTA){
+  let fileReader = new FileReader();
+  fileReader.onload = function () {
+    var data = new Uint8Array(fileReader.result);
+    var view = new DataView(data.buffer);
+    let floats = [];
+    for (let i=0;i<data.length;i += 8){
+    var float64 = view.getFloat64(i,false);
+    floats.push(float64);
+    }
+    readfileDTA(array_x,freq,nameDTA,floats);
+    }
+  fileReader.readAsArrayBuffer(document.querySelector('#inputfileYGF').files[0]);
+}
+
+function reportData(array_x,array_y,freq,names,num2Dpoint){
+hide('big_input');show('graphDiv');show('manip_opt');hide('introTxt');show('introTxt1');
+  var mu = document.getElementById('mu').value;
+  var ge = document.getElementById('ge').value;
+  var h = document.getElementById('h').value;
+document.getElementById('freq').value = freq;
+document.getElementById('freqGHz').value = freq/1000000000;
+  var data_viz = [];
+  var g_val = [];
+    for (j=0;j<array_x.length;j++){
+      g_val.push((h*freq/(array_x[j]*mu)).toPrecision(7));      
+    }
+  for (i=0;i<names.length;i++){
+    var trace = {
+      x: array_x,
+      y: array_y[i],
+      z: num2Dpoint[i],
+      text: g_val,
+      mode: 'lines',
+      type: 'scatter',
+      name: String(names[i])
+    };
+  data_viz.push(trace);
+  }
+
+  var config = {
+    displayModeBar: true,
+    toImageButtonOptions: {
+      format: "png", // one of png, svg, jpeg, webp
+      filename: "EPR_spectra",
+      height: 800,
+      width: 1200,
+      scale: 4 // Multiply title/legend/axis/canvas sizes by this factor
+    }
+  };
+
+  var isEmpty = document.getElementById('graphDiv').innerHTML === "";
+  if (isEmpty == true){
+    Plotly.newPlot('graphDiv', data_viz, epLayout(), config);
+
+    var myPlot = document.getElementById('graphDiv');
+    myPlot.on('plotly_click', function(data_viz){
+      var pts = '';
+      for(var i=0; i < data_viz.points.length; i++){
+        if(annotations.length != 0){
+          var g = (h*freq/(data_viz.points[i].x*mu));
+
+          annotate_text = 'point '+annotations.length+"<br>"+'g = '+data_viz.points[i].text+"<br>"+
+                        'y = '+data_viz.points[i].y.toPrecision(4);
+          for (j=annotations.length;j>0;j--){
+            annotate_text += '<br>'+'dx('+(j-1)+'-'+(annotations.length)+') = '+Math.abs(annotations[j-1].x-data_viz.points[i].x).toPrecision(4) + " G<br>&nbsp;&nbsp;g<sub>avg</sub>("+(j-1)+"-"+(annotations.length)+") = "+((Number(data_viz.points[i].text)+Number(annotations[j-1].g))/2);
+          }
+                      }else{
+          var g = (h*freq/(data_viz.points[i].x*mu));
+          annotate_text = 'point '+annotations.length+"<br>"+'g = '+data_viz.points[i].text+"<br>"+
+                        'y = '+data_viz.points[i].y.toPrecision(4);
+                      }
+
+          annotation = {
+              arrowhead: 6,
+              ax: 0,
+              ay: -80,
+              bgcolor: 'rgba(255, 255, 255, 0.9)',
+              arrowcolor: 'black',
+              font: {size:12},
+              bordercolor: 'black',
+              borderwidth: 1,
+              borderpad: 1,
+            text: annotate_text,
+            x: data_viz.points[i].x,
+            y: parseFloat(data_viz.points[i].y.toPrecision(4)),
+            g: data_viz.points[i].text
+          }
+          //annotations += self.layout.annotations;
+          //annotations = self.layout.annotations || [];
+          annotations.push(annotation);
+          Plotly.relayout('graphDiv',{annotations: annotations})
+      }
+    });
+  } else {
+    Plotly.addTraces(graphDiv,data_viz);
+  }
+
+}
+
+
+function readfileJCAMP() {
+    const inputFile = document.getElementById('inputfileJCAMP');
+    if (inputFile.files.length > 0) {
+        const file = inputFile.files[0];
+        const reader = new FileReader();
+        reader.onload = (e) => {
+            const jcampContent = e.target.result;
+            const parsedData = parseJcamp(jcampContent);
+            const { xValues, yValues } = extractXYData(parsedData);
+            var array_x = xValues;
+            var array_y = [];
+            array_y.push(yValues);
+            var names = String(parsedData['TITLE'] || 'JCAMP-DX').split('$$')[0].trim();
+            var names1 = [];
+            names1.push(names);
+            var num2Dpoint = 1;
+            var freq = Number(document.getElementById('freqGHz').value)*1000000000;
+            //viz_spectraJCAMP(array_x,array_y,names,freq);
+            reportData(array_x,array_y,freq,names1,num2Dpoint);
+        };
+        reader.readAsText(file);
+    } else {
+        alert('Please upload a valid JCAMP-DX file.');
+    }
+}
+
+
+function showhide(div) {
+  var x = document.getElementById(div);
+  if (x.style.display === "none") {
+    x.style.display = "block";
+  } else {
+    x.style.display = "none";
+  }
+}
+
+function show(div) {
+  var x = document.getElementById(div);
+  if(div == "graphDiv"){
+  document.getElementById('graphDiv').style="width:auto; min-height:600px; height:auto; position:relative"
+  }
+    x.style.display = "block";
+}
+
+function hide(div) {
+  var x = document.getElementById(div);
+    x.style.display = "none";
+}
+
+function hidename(div,no) {
+  var x = document.getElementsByName(div);
+  for (i=0;i<x.length;i++){
+    if(i != no){
+      x[i].style.display = "none";
+    }
+  }
+}
+
+
+//remove first trace
+function removefirst(){
+  Plotly.deleteTraces(graphDiv, 0);
+}
+
+//remove last trace
+function removelast(){
+  var data = graphDiv.data;
+  Plotly.deleteTraces(graphDiv, graphDiv.data.length-1);
+}
+
+//re-plot
+function replot(){
+  Plotly.purge(graphDiv);
+  var inputfile = document.getElementById('inputfile');
+  if (inputfile && inputfile.value){
+    readfile();
+  } 
+  var inputfile1 = document.getElementById('inputfile1');
+  if (inputfile1 && inputfile1.value){
+    readfile1();
+  }  
+  var inputfile2 = document.getElementById('inputfile2');
+  if (inputfile2 && inputfile2.value){
+    readfile2();
+  }  
+  var inputfileCSV = document.getElementById('inputfileCSV');
+  if (inputfileCSV && inputfileCSV.value){
+    readfile2();
+  }  
+  var varDSC = document.getElementById('inputfileDSC');
+  if (varDSC && varDSC.value){
+    readfileDSC();
+  }
+
+  var varPAR = document.getElementById('inputfilePAR');
+  if (varPAR && varPAR.value){
+    readfilePAR();
+  }
+
+  var varJEOL = document.getElementById('inputfileJEOL');
+  if (varJEOL && varJEOL.value){
+    readfileJEOL();
+  }
+
+  var varMTXML = document.getElementById('inputfileMTXML');
+  if (varMTXML && varMTXML.value){
+    readfileMTXML();
+  }
+
+  var varJSON= document.getElementById('inputfileJSON');
+  if (varJSON && varJSON.value){
+    readfileJSON();
+  }
+
+}
+
+function clearAnnot(){
+  var data = graphDiv.data;
+  var lay = graphDiv.layout;
+  lay.annotations = [];
+  Plotly.purge(graphDiv);
+  Plotly.newPlot(graphDiv,data,lay);
+}
+
+//linear regression function
+function findLine(values_x, values_y) {
+    var x_sum = 0;
+    var y_sum = 0;
+    var xy_sum = 0;
+    var xx_sum = 0;
+    var yy_sum = 0;
+    var count = 0;
+    var x = 0;
+    var y = 0;
+    var values_length = values_x.length;
+    if (values_length === 0) {
+        return [ [], [], [] ];
+    }
+    for (let i = 0; i< values_length; i++) {
+        x = Number(values_x[i]);
+        y = Number(values_y[i]);
+        x_sum+= x;
+        y_sum+= y;
+        xx_sum += x*x;
+        xy_sum += x*y;
+        yy_sum += y*y;
+        count++;
+    }
+    var avg_x = x_sum/count;
+    var avg_y = y_sum/count;
+    var m = (count*xy_sum - x_sum*y_sum) / (count*xx_sum - x_sum*x_sum);
+    var b = (y_sum/count) - (m*x_sum)/count;
+    var result_values_x = [];
+    var result_values_y = [];
+    var diffy = [];
+    var diffx = [];
+    var diffxy = [];
+    var sum_diffy2 = 0;
+    var sum_diffx2 = 0;
+    var sum_diffxy = 0;
+    var y1;
+    for (let i = 0; i < values_length; i++) {
+        x = values_x[i];
+        y = values_y[i];
+        y1 = x * m + b;
+        result_values_x.push(x);
+        result_values_y.push(y1);
+        diffy.push(y-avg_y);
+        diffx.push(x-avg_x);
+        diffxy.push(diffx[i]*diffy[i]);
+        sum_diffy2 += Math.pow(diffy[i],2);
+        sum_diffx2 += Math.pow(diffx[i],2);
+        sum_diffxy += diffxy[i];
+    }
+    var r2 = Math.pow((count*xy_sum - x_sum*y_sum)/Math.sqrt((count*xx_sum-x_sum*x_sum)*(count*yy_sum-y_sum*y_sum)),2);
+    if (r2 > 1){
+      r2 = 0;
+    }
+    if (r2 < 0){
+      r2 = 0; 
+    }
+    var stexy_korak1=(sum_diffxy*sum_diffxy/sum_diffx2);
+    var stexy_korak2=(1/(count-2))*(sum_diffy2-stexy_korak1);
+    var stexy=Math.sqrt(stexy_korak2);
+    var se = 0;
+    for (let i = 0; i < values_length; i++) {
+    se += Math.pow((result_values_y[i]-values_y[i])/result_values_y[i],2);
+    }
+    var rmsre = Math.sqrt(se/values_length,2);
+    var lod = 3.3*stexy/m;
+    //var lod = b + 3.3*stexy/m;
+    //normalise
+    var xmax = Math.max(...values_x);
+    var ymax = Math.max(...values_y);
+    var ymax1 = xmax*m+b;
+    var lodPerc = lod/xmax*100;
+var xnorm_sum = 0;
+var ynorm_sum = 0;
+var xxnorm_sum = 0;
+var xynorm_sum = 0;
+var yynorm_sum = 0;
+count = 0;
+for (let i = 0; i < values_length; i++) {
+       var x = values_x[i];
+       var y = values_y[i];
+       var y1 = x * m + b;
+       var xnorm = x/xmax;
+        //ynorm = y/ymax;
+        ynorm = y/ymax1;
+        xnorm_sum += xnorm;
+        ynorm_sum += ynorm;
+        xxnorm_sum += Math.pow(xnorm,2);
+        xynorm_sum += xnorm*ynorm;
+        yynorm_sum += Math.pow(ynorm,2);
+        count++;
+}
+    var mnorm = (count*xynorm_sum - xnorm_sum*ynorm_sum) / (count*xxnorm_sum - xnorm_sum*xnorm_sum);
+    var bnorm = (ynorm_sum/count) - (m*xnorm_sum)/count;
+    var mErr = (mnorm-1)*100;
+    return [m, b, r2, rmsre, stexy, lod, mErr, lodPerc];
+}
+//end statistics
+
+function baselineFunc(){
+
+  //var freq = document.getElementById('freq').value;
+  var mu = document.getElementById('mu').value;
+  var ge = document.getElementById('ge').value;
+  var h = document.getElementById('h').value;
+    if(graphDiv.data[graphDiv.data.length-1].name.startsWith('simulation') == true){
+  var array = graphDiv.data[graphDiv.data.length-2].y;
+  var orig_data_x = graphDiv.data[graphDiv.data.length-2].x;
+  var orig_data_text = graphDiv.data[graphDiv.data.length-2].text;
+    }else{
+  var array = graphDiv.data[graphDiv.data.length-1].y;
+  var orig_data_x = graphDiv.data[graphDiv.data.length-1].x;
+  var orig_data_text = graphDiv.data[graphDiv.data.length-1].text;
+    }
+
+/*
+var arrayderiv = [];
+arrayderiv.push(0);
+for(i=1;i<array.length;i++){
+  arrayderiv.push(array[i]-array[i-1]);
+}
+
+var arrayinteg = [];
+arrayinteg.push(0);
+for(i=1;i<arrayderiv.length-1;i++){
+  arrayinteg.push(arrayinteg[arrayinteg.length-1]+arrayderiv[i]);
+}
+
+var baseline_corr = arrayinteg;
+*/
+
+
+  var array = graphDiv.data[graphDiv.data.length-1].y;
+  var seconderiv = [];
+  seconderiv.push(0);
+  smoothSAVGOL=document.getElementsByName("smoothSAVGOL")[0].value;
+  noise=document.getElementsByName("noise")[0].value;
+  var array1 = smoothSAVGOLFunc(array,smoothSAVGOL);
+  for (i=1;i<array1.length;i++){
+  seconderiv.push(array1[i]-array1[i-1]);
+  };
+  var maxderv=_.max(seconderiv);
+  var minderv=_.min(seconderiv);
+  var spanderv=maxderv-minderv;
+  var noise_valderv=spanderv*noise;
+
+  var baselinefunct_y = [];
+  var baselinefunct_x = [];
+  var orig_data_x = graphDiv.data[graphDiv.data.length-1].x;
+  var orig_data_text = graphDiv.data[graphDiv.data.length-1].text;
+  for (i=0;i<seconderiv.length;i++){
+    if(seconderiv[i]<noise_valderv){
+      baselinefunct_y.push(array[i]);
+      baselinefunct_x.push(orig_data_x[i]);
+    }
+  }
+
+  var max=_.max(array);
+  var min=_.min(array);
+  var span=max-min;
+  var noise_val=span*noise;
+
+  var factUp = -noise_val;
+  var factDwn = noise_val;
+
+  var baseline_val = [];
+  var baseline_valUp = [];
+  var baseline_valDwn = [];
+  var baseline_stat=findLine(baselinefunct_x,baselinefunct_y);
+  var trace = [];
+  var g_val = [];
+  var baseline_corr = [];
+  for (i=0;i<orig_data_x.length;i++){
+    baseline_val.push(orig_data_x[i]*baseline_stat[0] + baseline_stat[1]);
+    baseline_valUp.push(baseline_val[baseline_val.length-1]+(factUp));
+    baseline_valDwn.push(baseline_val[baseline_val.length-1]+(factDwn));
+    baseline_corr.push(array[i]-(orig_data_x[i]*baseline_stat[0] + baseline_stat[1]));
+    g_val.push((h*freq/(Number(orig_data_x[i])*mu)).toPrecision(7));
+  }
+
+var trace1 = {
+      x: orig_data_x,
+      y: baseline_corr,
+      //text: g_val,
+      text: orig_data_text,
+      mode: 'lines',
+      type: 'scatter',
+      name: 'BASE.'+graphDiv.data[graphDiv.data.length-1].name
+};
+
+var trace2 = {
+      x: orig_data_x,
+      y: baseline_val,
+      text: g_val,
+      mode: 'lines',
+      type: 'scatter',
+      name: 'baseline line'
+};
+
+Plotly.addTraces(graphDiv,trace2);
+Plotly.addTraces(graphDiv,trace1);
+
+
+return([baseline_val,baseline_valUp,baseline_valDwn,seconderiv]);
+
+}
+
+
+function baselineFuncSoloPan(traceOld,val){
+  //var freq = document.getElementById('freq').value;
+  var mu = document.getElementById('mu').value;
+  var ge = document.getElementById('ge').value;
+  var h = document.getElementById('h').value;
+
+  var array = [];
+  for (i=0;i<traceOld.y.length;i++){
+    array.push(Number(traceOld.y[i]));
+  }
+  var seconderiv = [];
+  seconderiv.push(0);
+  var array1 = array;
+  for (i=1;i<array1.length;i++){
+  seconderiv.push(array1[i]-array1[i-1]);
+  };
+  var maxderv=_.max(seconderiv);
+  var minderv=_.min(seconderiv);
+  var spanderv=maxderv-minderv;
+  var noise_valderv=spanderv*0.1;
+
+  var baselinefunct_y = [];
+  var baselinefunct_x = [];
+  var orig_data_x = traceOld.x;
+  var orig_data_text = traceOld.text;
+  for (i=0;i<seconderiv.length;i++){
+    if(seconderiv[i]<noise_valderv){
+      baselinefunct_y.push(array[i]);
+      baselinefunct_x.push(orig_data_x[i]);
+    }
+  }
+
+  var max=_.max(array);
+  var min=_.min(array);
+  var span=max-min;
+  var noise_val=span*0.1;
+
+  var baseline_stat=findLine(baselinefunct_x,baselinefunct_y);
+  var baseline_corr = [];
+  for (i=0;i<orig_data_x.length;i++){
+    baseline_corr.push(val+array[i]-(Number(orig_data_x[i])*baseline_stat[0] + baseline_stat[1]));
+  }
+var trace1 = {
+      x: orig_data_x,
+      y: baseline_corr,
+      text: orig_data_text,
+      mode: 'lines',
+      type: 'scatter',
+      name: traceOld.name
+};
+return(trace1);
+};
+
+
+function normalizeFunc(){
+  //var freq = document.getElementById('freq').value;
+  var mu = document.getElementById('mu').value;
+  var ge = document.getElementById('ge').value;
+  var h = document.getElementById('h').value;
+  var array1 = [];
+  if(graphDiv.data[graphDiv.data.length-1].name == "baseline line"){
+    for (i=0;i<graphDiv.data[graphDiv.data.length-2].y.length;i++){
+      array1.push(Number(graphDiv.data[graphDiv.data.length-2].y[i]));
+    }
+  } else {
+    for (i=0;i<graphDiv.data[graphDiv.data.length-1].y.length;i++){
+      array1.push(Number(graphDiv.data[graphDiv.data.length-1].y[i]));
+    }
+  }
+  const array = array1.filter(function (value) {
+    return !Number.isNaN(value);
+  });
+  var orig_data_x = graphDiv.data[graphDiv.data.length-1].x;
+  var orig_data_text = graphDiv.data[graphDiv.data.length-1].text;
+
+x_mean = _.mean(array);
+var s_sum = 0;
+for (i=0;i<array.length;i++){
+  s_sum += Math.pow(array[i]-x_mean,2);
+}
+var s_mean = s_sum/array.length;
+var s_factor = Math.sqrt(s_mean);
+var g_val = [];
+var normalize_val = [];
+for (i=0;i<array.length;i++){
+  normalize_val.push((Number(array[i])-x_mean)/s_factor);
+  g_val.push((h*freq/(Number(orig_data_x[i])*mu)).toPrecision(7));
+}
+var trace1 = {
+      x: orig_data_x,
+      y: normalize_val,
+      //text: g_val,
+      text: orig_data_text,
+      mode: 'lines',
+      type: 'scatter',
+      name: 'NORM.'+graphDiv.data[graphDiv.data.length-1].name
+};
+
+Plotly.addTraces(graphDiv,trace1);
+
+}
+
+function residualFunc(){
+        // Function to find the last non-simulation, non-residual and last simulation trace
+      function findTraces() {
+          let lastNonSimTrace = null;
+          let lastSimTrace = null;
+
+          for (let i = graphDiv.data.length - 1; i >= 0; i--) {
+              const traceName = graphDiv.data[i].name.toLowerCase();
+              if (traceName === 'residual spectra') {
+                  continue; // Skip the residual spectra trace
+              }
+              if (!lastSimTrace && traceName.includes("simulation")) {
+                  lastSimTrace = graphDiv.data[i];
+              }
+              if (!lastNonSimTrace && !traceName.includes("simulation")) {
+                  lastNonSimTrace = graphDiv.data[i];
+              }
+              if (lastSimTrace && lastNonSimTrace) {
+                  break;
+              }
+          }
+          return { lastNonSimTrace, lastSimTrace };
+      }
+
+        // Interpolate the y-values of one trace to match the x-values of another trace
+        function interpolate(x1, y1, x2) {
+            const y2 = [];
+            const x1min = Math.min(...x1);
+            const x1max = Math.max(...x1);
+            for (let i = 0; i < x2.length; i++) {
+                if (x2[i] < x1min || x2[i] > x1max) {
+                    y2.push(null);  // Mark as null if outside range
+                } else {
+                    let j = 0;
+                    while (j < x1.length && x1[j] < x2[i]) j++;
+                    if (j === 0) {
+                        y2.push(y1[0]);
+                    } else if (j === x1.length) {
+                        y2.push(y1[x1.length - 1]);
+                    } else {
+                        const xL = x1[j - 1];
+                        const xR = x1[j];
+                        const yL = y1[j - 1];
+                        const yR = y1[j];
+                        const y = yL + (yR - yL) * (x2[i] - xL) / (xR - xL);
+                        y2.push(y);
+                    }
+                }
+            }
+            return y2;
+        }
+
+        // Function to compute residual spectra
+        function computeResidualSpectra() {
+            const { lastNonSimTrace, lastSimTrace } = findTraces();
+            if (!lastNonSimTrace || !lastSimTrace) {
+                console.error("Could not find required traces.");
+                return;
+            }
+
+            // Interpolate simulation trace to match non-simulation trace x-values
+            const interpolatedY = interpolate(lastSimTrace.x, lastSimTrace.y, lastNonSimTrace.x);
+
+            // Calculate residuals
+            const residualY = lastNonSimTrace.y.map((y, i) => y - (interpolatedY[i] !== null ? interpolatedY[i] : 0));
+
+            // Create residual trace
+            const residualTrace = {
+                x: lastNonSimTrace.x,
+                y: residualY,
+                mode: 'lines',
+                name: 'residual spectra'
+            };
+
+            // Add residual trace to plot
+                const residualIndex = graphDiv.data.findIndex(trace => trace.name === 'residual spectra');
+
+                if (residualIndex !== -1) {
+                    // Update existing residual trace
+                    Plotly.update(graphDiv, { y: [residualY] }, {}, [residualIndex]);
+                } else {
+                    // Add new residual trace
+                    Plotly.addTraces(graphDiv, residualTrace);
+                }
+
+        }
+
+//        const graphDiv = document.getElementById('plot');
+
+        // Compute and plot the residual spectra
+        computeResidualSpectra();
+
+}
+
+
+function resample(){
+  //var freq = document.getElementById('freq').value;
+  var mu = document.getElementById('mu').value;
+  var ge = document.getElementById('ge').value;
+  var h = document.getElementById('h').value;
+  var array1 = [];
+  if(graphDiv.data[graphDiv.data.length-1].name == "baseline line"){
+    var name = graphDiv.data[graphDiv.data.length-2].name;
+    for (i=0;i<graphDiv.data[graphDiv.data.length-2].y.length;i++){
+      array1.push(Number(graphDiv.data[graphDiv.data.length-2].y[i]));
+    }
+  } else {
+    var name = graphDiv.data[graphDiv.data.length-1].name;
+    for (i=0;i<graphDiv.data[graphDiv.data.length-1].y.length;i++){
+      array1.push(Number(graphDiv.data[graphDiv.data.length-1].y[i]));
+    }
+  }
+  const array = array1.filter(function (value) {
+    return !Number.isNaN(value);
+  });
+  var orig_data_x = graphDiv.data[graphDiv.data.length-1].x;
+  var orig_data_text = graphDiv.data[graphDiv.data.length-1].text;
+
+  var delta = Math.round(array.length/1024);
+  var resample_data_x = [];
+  var resample_val = [];
+  var resample_data_text = [];
+
+ for (i=0;i<array.length;i=i+delta){
+ resample_data_x.push(orig_data_x[i]);
+ resample_val.push(array[i]);
+ resample_data_text.push(orig_data_text[i]);
+ }
+
+
+var trace1 = {
+      x: resample_data_x,
+      y: resample_val,
+      //text: g_val,
+      text: resample_data_text,
+      mode: 'lines',
+      type: 'scatter',
+      name: 'resampled-'+name
+};
+
+if(graphDiv.data[graphDiv.data.length-1].name == "baseline line"){
+Plotly.deleteTraces(graphDiv, graphDiv.data.length-2);
+}else{
+Plotly.deleteTraces(graphDiv, graphDiv.data.length-1);
+}
+
+Plotly.addTraces(graphDiv,trace1);
+
+}
+
+function movingavgFunc() {
+  //var freq = document.getElementById('freq').value;
+  var mu = document.getElementById('mu').value;
+  var ge = document.getElementById('ge').value;
+  var h = document.getElementById('h').value;
+  var array1 = [];
+  if(graphDiv.data[graphDiv.data.length-1].name == "baseline line"){
+    for (i=0;i<graphDiv.data[graphDiv.data.length-2].y.length;i++){
+      array1.push(Number(graphDiv.data[graphDiv.data.length-2].y[i]));
+    }
+  } else {
+    for (i=0;i<graphDiv.data[graphDiv.data.length-1].y.length;i++){
+      array1.push(Number(graphDiv.data[graphDiv.data.length-1].y[i]));
+    }
+  }
+  array = array1.filter(function (value) {
+    return !Number.isNaN(value);
+  });
+  var orig_data_x = graphDiv.data[graphDiv.data.length-1].x;
+  var orig_data_text = graphDiv.data[graphDiv.data.length-1].text;
+  var newarray = [];
+  var testarray = [];
+  var smoothing = document.getElementsByName("smooth")[0].value;
+  for (i=smoothing-1;i>0;i--){
+  testarray.push(Number(array[i]));
+  }
+  for (i=0;i<array.length;i++){
+  testarray.push(Number(array[i]));
+  }
+  var testlength = testarray.length;
+  for (i=0;i<smoothing-1;i++){
+  testarray.push(Number(array[testlength-i]));
+  }
+
+  for (i=smoothing;i<testarray.length;i++){
+    var sumarr = [];
+    sumarr.push(testarray[i]);
+    for (j=1;j<smoothing;j++){
+      sumarr.push(testarray[i-j]);
+      sumarr.push(testarray[i+j]);
+    }
+    avg=_.mean(sumarr);
+    newarray.push(avg);
+  }
+
+var g_val = [];
+for (i=0;i<orig_data_x.length;i++){
+  g_val.push((h*freq/(Number(orig_data_x[i])*mu)).toPrecision(7));
+}
+
+var trace1 = {
+      x: orig_data_x,
+      y: newarray,
+      //text: g_val,
+      text: orig_data_text,
+      mode: 'lines',
+      type: 'scatter',
+      name: 'moving average '+smoothing
+};
+
+Plotly.addTraces(graphDiv,trace1);
+
+return newarray;
+}
+
+function smoothSAVGOLFunc(array,smoothing) {
+  var acceptval = [5,7,9,11,13,15,17,19,21];
+  if (acceptval.includes(Number(smoothing)) != true){
+    smoothing = 5;
+    var range = 2;
+  }
+  if (smoothing < 5){
+    smoothing = 5;
+  }
+  if (smoothing > 21){
+    smoothing = 21;
+  }  
+  var range = (smoothing-1)/2;
+  var newarray = [];
+  var testarray = [];
+  newarray.push(array[0]);
+  for (i=range;i>1;i--){
+  testarray.push(Number(array[i]));
+  }
+  for (i=0;i<array.length;i++){
+  testarray.push(Number(array[i]));
+  }
+  var testlength = testarray.length;
+  for (i=1;i<range;i++){
+  testarray.push(Number(array[testlength-i]));
+  }
+  testarray.push(testarray[testarray.length-1]);
+  var factorsSAVGOL= [
+  [17,12,-3],
+  [7,6,3,-2],
+  [59,54,39,14,-21],
+  [89,84,69,44,9,-36],
+  [25,24,21,16,9,0,-11],
+  [167,162,147,122,87,42,-13,-78],
+  [43,42,39,34,27,18,7,-6,-21],
+  [269,264,249,224,189,144,89,24,-51,-136],
+  [329,324,309,284,249,204,149,84,9,-76,-171]
+  ];
+  var fact=factorsSAVGOL[acceptval.indexOf(Number(smoothing))];
+  for (i=range;i<testarray.length;i++){
+    var sumarr = [];
+    var norm1 = fact[0];
+    sumarr.push(testarray[i]*fact[0]);
+    for (j=1;j<range+1;j++){
+      sumarr.push(testarray[i-j]*fact[j]);
+      sumarr.push(testarray[i+j]*fact[j]);
+      norm1 += fact[j]*2;
+    }
+    avg=_.mean(sumarr)/norm1*smoothing;
+    newarray.push(avg);
+  }
+return newarray;
+}
+
+function savgolFunc() {
+  //var freq = document.getElementById('freq').value;
+  var mu = document.getElementById('mu').value;
+  var ge = document.getElementById('ge').value;
+  var h = document.getElementById('h').value;
+  var smoothing = document.getElementsByName("smoothSAVGOL")[0].value;
+  var acceptval = [5,7,9,11,13,15,17,19,21];
+  var array1 = [];
+  if(graphDiv.data[graphDiv.data.length-1].name == "baseline line"){
+    for (i=0;i<graphDiv.data[graphDiv.data.length-2].y.length;i++){
+      array1.push(Number(graphDiv.data[graphDiv.data.length-2].y[i]));
+    }
+  } else {
+    for (i=0;i<graphDiv.data[graphDiv.data.length-1].y.length;i++){
+      array1.push(Number(graphDiv.data[graphDiv.data.length-1].y[i]));
+    }
+  }
+  array = array1.filter(function (value) {
+    return !Number.isNaN(value);
+  });
+  var orig_data_x = graphDiv.data[graphDiv.data.length-1].x;
+
+  if (acceptval.includes(Number(smoothing)) != true){
+    smoothing = 5;
+    var range = 2;
+  }
+  if (smoothing < 5){
+    smoothing = 5;
+  }
+  if (smoothing > 21){
+    smoothing = 21;
+  }  
+  var range = (smoothing-1)/2;
+  var newarray = [];
+  var testarray = [];
+  newarray.push(array[0]);
+  for (i=range;i>1;i--){
+  testarray.push(Number(array[i]));
+  }
+  for (i=0;i<array.length;i++){
+  testarray.push(Number(array[i]));
+  }
+  var testlength = testarray.length;
+  for (i=1;i<range;i++){
+  testarray.push(Number(array[testlength-i]));
+  }
+  testarray.push(testarray[testarray.length-1]);
+  var factorsSAVGOL= [
+  [17,12,-3],
+  [7,6,3,-2],
+  [59,54,39,14,-21],
+  [89,84,69,44,9,-36],
+  [25,24,21,16,9,0,-11],
+  [167,162,147,122,87,42,-13,-78],
+  [43,42,39,34,27,18,7,-6,-21],
+  [269,264,249,224,189,144,89,24,-51,-136],
+  [329,324,309,284,249,204,149,84,9,-76,-171]
+  ];
+  var fact=factorsSAVGOL[acceptval.indexOf(Number(smoothing))];
+  for (i=range;i<testarray.length;i++){
+    var sumarr = [];
+    var norm1 = fact[0];
+    sumarr.push(testarray[i]*fact[0]);
+    for (j=1;j<range+1;j++){
+      sumarr.push(testarray[i-j]*fact[j]);
+      sumarr.push(testarray[i+j]*fact[j]);
+      norm1 += fact[j]*2;
+    }
+    avg=_.mean(sumarr)/norm1*smoothing;
+    newarray.push(avg);
+  }
+
+var g_val = [];
+for (i=0;i<orig_data_x.length;i++){
+  g_val.push((h*freq/(Number(orig_data_x[i])*mu)).toPrecision(7));
+}
+  var orig_data_text = graphDiv.data[graphDiv.data.length-1].text;
+var trace1 = {
+      x: orig_data_x,
+      y: newarray,
+      //text: g_val,
+     text: orig_data_text,
+     mode: 'lines',
+      type: 'scatter',
+      name: 'Savitzky-Golay '+smoothing
+};
+
+Plotly.addTraces(graphDiv,trace1);
+
+}
+
+
+function noiseFunc() {
+  var newarray = [];
+  var baseline_all = baselineFunc(array,orig_data_x,noise);
+  var report_value = [];
+  for (i=0;i<array.length;i++){
+    var test = [array[i],baseline_all[1][i],baseline_all[2][i]];
+    var test1 = test.sort(function(a, b){return a - b});
+    if(array[i] == test1[1]){
+      newarray.push(baseline_all[0][i]);
+      report_value.push("baseline");
+    } else {
+      newarray.push(array[i]);
+    }
+  }
+  return newarray;
+}
+
+
+function noisecanFunc(){
+  //var freq = document.getElementById('freq').value;
+  var mu = document.getElementById('mu').value;
+  var ge = document.getElementById('ge').value;
+  var h = document.getElementById('h').value;
+  var noise = document.getElementsByName("noise")[0].value;
+  var array1 = [];
+  if(graphDiv.data[graphDiv.data.length-1].name == "baseline line"){
+    for (i=0;i<graphDiv.data[graphDiv.data.length-2].y.length;i++){
+      array1.push(Number(graphDiv.data[graphDiv.data.length-2].y[i]));
+    }
+  } else {
+    for (i=0;i<graphDiv.data[graphDiv.data.length-1].y.length;i++){
+      array1.push(Number(graphDiv.data[graphDiv.data.length-1].y[i]));
+    }
+  }
+  array = array1.filter(function (value) {
+    return !Number.isNaN(value);
+  });
+  var newarray = [];
+  var orig_data_x = graphDiv.data[graphDiv.data.length-1].x;
+  var min_y = _.min(array);
+  var max_y = _.max(array);
+  var span = Math.abs(min_y) + Math.abs(max_y);
+  var barrier = noise*span;
+  var mean_y = _.mean(array);
+  for (i=0;i<array.length;i++){
+    var test = [array[i],mean_y+barrier,mean_y-barrier];
+    var test1 = test.sort(function(a, b){return a - b});
+    if(array[i] == test1[1]){
+      newarray.push(mean_y);
+      //newarray.push(0);
+    } else {
+      newarray.push(array[i]);
+    }
+  }
+var g_val = [];
+for (i=0;i<orig_data_x.length;i++){
+  g_val.push((h*freq/(Number(orig_data_x[i])*mu)).toPrecision(7));
+}
+  var orig_data_text = graphDiv.data[graphDiv.data.length-1].text;
+var trace1 = {
+      x: orig_data_x,
+      y: newarray,
+      //text: g_val,
+      text: orig_data_text,
+      mode: 'lines',
+      type: 'scatter',
+      name: 'noise cancelation '+(noise*100)+"%"
+};
+
+Plotly.addTraces(graphDiv,trace1);
+}
+
+
+function integFunc(){
+  //var freq = document.getElementById('freq').value;
+  var mu = document.getElementById('mu').value;
+  var ge = document.getElementById('ge').value;
+  var h = document.getElementById('h').value;
+  var noise = document.getElementsByName("noise")[0].value;
+  var array1 = [];
+  if(graphDiv.data[graphDiv.data.length-1].name == "baseline line"){
+    for (i=0;i<graphDiv.data[graphDiv.data.length-2].y.length;i++){
+      array1.push(Number(graphDiv.data[graphDiv.data.length-2].y[i]));
+    }
+  } else {
+    for (i=0;i<graphDiv.data[graphDiv.data.length-1].y.length;i++){
+      array1.push(Number(graphDiv.data[graphDiv.data.length-1].y[i]));
+    }
+  }
+  array = array1.filter(function (value) {
+    return !Number.isNaN(value);
+  });
+
+  var newarray = [];
+  var orig_data_x = graphDiv.data[graphDiv.data.length-1].x;
+  var orig_data_text = graphDiv.data[graphDiv.data.length-1].text;
+  newarray.push(Number(array[0]));
+  for (i=1;i<array.length;i++){
+    newarray.push(Number(array[i])+newarray[newarray.length-1]);
+  }
+
+  var g_val = [];
+  for (i=0;i<orig_data_x.length;i++){
+    g_val.push((h*freq/(Number(orig_data_x[i])*mu)).toPrecision(7));
+  }
+
+  var traceMax = Math.abs(_.max(array));
+  var traceMin = Math.abs(_.min(array));
+  var norm = _.max([traceMax,traceMin]);
+  var newarray_norm = normalize(newarray,norm);
+
+  var trace1 = {
+        x: orig_data_x,
+        y: newarray_norm,
+        //text: g_val,
+        text: orig_data_text,
+        mode: 'lines',
+        type: 'scatter',
+        name: 'integral'
+  };
+
+  Plotly.addTraces(graphDiv,trace1);  
+}
+
+function derivFunc(){
+  //var freq = document.getElementById('freq').value;
+  var mu = document.getElementById('mu').value;
+  var ge = document.getElementById('ge').value;
+  var h = document.getElementById('h').value;
+  var noise = document.getElementsByName("noise")[0].value;
+  var array1 = [];
+  if(graphDiv.data[graphDiv.data.length-1].name == "baseline line"){
+    for (i=0;i<graphDiv.data[graphDiv.data.length-2].y.length;i++){
+      array1.push(Number(graphDiv.data[graphDiv.data.length-2].y[i]));
+    }
+  } else {
+    for (i=0;i<graphDiv.data[graphDiv.data.length-1].y.length;i++){
+      array1.push(Number(graphDiv.data[graphDiv.data.length-1].y[i]));
+    }
+  }
+  array = array1.filter(function (value) {
+    return !Number.isNaN(value);
+  });
+  var newarray = [];
+  var orig_data_x = graphDiv.data[graphDiv.data.length-1].x;
+
+  newarray.push(0);
+  for (i=1;i<array.length;i++){
+    newarray.push(Number(array[i])-Number(array[i-1]));
+  }
+
+  var g_val = [];
+  for (i=0;i<orig_data_x.length;i++){
+    g_val.push((h*freq/(Number(orig_data_x[i])*mu)).toPrecision(7));
+  }
+  var min=_.min(array);
+  var max=_.max(array);
+  var span=max-min;
+  var minNew = _.min(newarray);
+  var maxNew = _.max(newarray);
+  var spanNew = maxNew-minNew;
+  var scalefact = span/spanNew;
+  var newarray_scaled = [];
+  for(i=0;i<newarray.length;i++){
+    newarray_scaled.push(newarray[i]*scalefact);
+  }
+  var orig_data_text = graphDiv.data[graphDiv.data.length-1].text;
+  var trace1 = {
+        x: orig_data_x,
+        y: newarray_scaled,
+        //text: g_val,
+        text: orig_data_text,
+        mode: 'lines',
+        type: 'scatter',
+        name: 'derivation'
+  };
+
+  Plotly.addTraces(graphDiv,trace1);  
+}
+
+
+//download data
+
+function download(filename, text) {
+    var element = document.createElement('a');
+    element.setAttribute('href', 'data:text/plain;charset=utf-8,' + encodeURIComponent(text));
+    element.setAttribute('download', filename);
+    element.style.display = 'none';
+    document.body.appendChild(element);
+    element.click();
+    document.body.removeChild(element);
+}
+
+function downloadData(){
+  var title = ['magnetic field','g'];
+  for (i=0;i<graphDiv.data.length;i++){
+    title.push(graphDiv.data[i].name);
+  };
+  var data = [];
+  data[0]=title;
+  for (i=0;i<graphDiv.data[0].x.length;i++){
+    var temp = [Number(graphDiv.data[0].x[i]),Number(graphDiv.data[0].text[i])];
+    for (j=0;j<graphDiv.data.length;j++){
+      temp.push(Number(graphDiv.data[j].y[i]));
+    }
+    data[i+1] = temp;
+  };
+
+var data1 = "output from sw.pharma.hr/EPRSIM/visualEPR.html \n";
+for (i=0;i<data.length;i++){
+  data1 += data[i];
+  data1 += "\n";
+}
+var filename = document.getElementById('filename').value + ".csv";
+  //data.map(function(d){return d.join();}).join('\n')
+  download(filename, data1);
+}
+
+//function that enables file reader
+function readfile(){
+  //document.getElementById('introTxt').style.display = 'none';
+  //document.getElementById('introTxt1').style.display = 'block';
+  var freq=Number(document.getElementById("freqGHz").value)*1000000000;
+  document.getElementById("freq").value=freq;
+  let fileReader = new FileReader();
+  fileReader.onload = function () {
+    let texts1 = (fileReader.result);
+    viz_spectra(texts1,document.querySelector('#inputfile').files[0].name,freq);
+    }
+  fileReader.readAsText(document.querySelector('#inputfile').files[0]);
+}
+
+
+function readfile2(){
+  hide('big_input');show('graphDiv');show('manip_opt');hide('introTxt');show('introTxt1');
+  //document.getElementById('introTxt').style.display = 'none';
+  //document.getElementById('introTxt1').style.display = 'block';
+  var freq=Number(document.getElementById("freqGHz").value)*1000000000;
+  document.getElementById("freq").value=freq;
+  let fileReader = new FileReader();
+  fileReader.onload = function () {
+    let texts1 = (fileReader.result);
+    viz_spectra(texts1,document.querySelector('#inputfile2').files[0].name,freq);
+    }
+  fileReader.readAsText(document.querySelector('#inputfile2').files[0]);
+}
+
+        function readfileCSV() {
+            var freq = Number(document.getElementById("freqGHz").value) * 1000000000;
+            document.getElementById("freq").value = freq;
+            let fileInput = document.getElementById('inputfileCSV');
+            if (fileInput.files.length > 0) {
+                let file = fileInput.files[0];
+                let fileReader = new FileReader();
+                fileReader.onload = function () {
+                    let texts1 = fileReader.result;
+                    viz_spectra(texts1, file.name, freq);
+                }
+                fileReader.readAsText(file);
+            } else {
+                console.error("No file selected");
+            }
+        }
+
+function readfile1(){
+  freq1=Number(document.getElementById("freqGHz1").value)*1000000000;
+  document.getElementById("freq1").value=freq1;
+  let fileReader1 = new FileReader();
+  fileReader1.onload = function () {
+    let texts2 = (fileReader1.result);
+    viz_spectra(texts2,document.querySelector('#inputfile1').files[0].name,freq1);
+    }
+  fileReader1.readAsText(document.querySelector('#inputfile1').files[0]); 
+}
+
+//function that generates spectra from input
+function viz_spectra(texts1,filename,freq){
+  var texts1splt=texts1.split("\n");
+  var title=texts1splt.shift();
+  var blank=texts1splt.shift();
+  var orig_data = [];
+  for (i=0; i<texts1splt.length; i++){
+    orig_data.push(texts1splt[i].replace(/\s+/g, ' ').trim().split(" "));
+  }
+  var alldata = [];
+  var alllabels = [];
+
+  var smooth= document.getElementsByName("smooth")[0].value;
+  var smoothSAVGOL= document.getElementsByName("smoothSAVGOL")[0].value;
+  var noise=document.getElementsByName("noise")[0].value;
+  var orig_data_y = [];
+  var orig_data_x = [];
+  for (i=0;i<orig_data.length;i++){
+    orig_data_y.push(Number(orig_data[i][2]));
+    orig_data_x.push(Number(orig_data[i][1]));
+  }
+      alldata.push(orig_data);
+      alllabels.push({title:filename});
+  show_spectra(alldata,alllabels,freq);
+}
+
+function viz_spectraJCAMP(array_x,array_y,name,freq){
+  var alldata = [];
+  var alllabels = [];
+  var orig_data = [];
+  for (i=0; i<array_x.length; i++){
+    orig_data.push([0,array_x[i],array_y[i]]);
+  }
+      alldata.push(orig_data);
+      //alllabels.push({title:title});
+      alllabels.push({title:name});
+  show_spectra(alldata,alllabels,freq);
+}
+
+annotations = [];
+
+//sectra generation function using Plotly
+
+
+function show_spectra(alldata,alllabels,freq){
+
+  //var freq = document.getElementById('freq').value;
+  var mu = document.getElementById('mu').value;
+  var ge = document.getElementById('ge').value;
+  var h = document.getElementById('h').value;
+
+  var data_viz = [];
+  for (i=0;i<alldata.length;i++){
+    var x_val=[];
+    var y_val=[];
+    var g_val=[];
+    for (j=0;j<alldata[i].length;j++){
+      x_val.push(alldata[i][j][1]);
+      y_val.push(alldata[i][j][2]);
+      g_val.push((h*freq/(alldata[i][j][1]*mu)).toPrecision(7));      
+    }
+    var trace = {
+      x: x_val,
+      y: y_val,
+      text: g_val,
+      mode: 'lines',
+      type: 'scatter',
+      name: alllabels[i].title
+    };
+  data_viz.push(trace);
+  }
+  var config = {
+    displayModeBar: true,
+    toImageButtonOptions: {
+      format: "png", // one of png, svg, jpeg, webp
+      filename: "EPR_spectra",
+      height: 800,
+      width: 1200,
+      scale: 4 // Multiply title/legend/axis/canvas sizes by this factor
+    }
+  };
+
+  var isEmpty = document.getElementById('graphDiv').innerHTML === "";
+  if (isEmpty == true){
+    Plotly.newPlot('graphDiv', data_viz, epLayout(), config);
+
+    var myPlot = document.getElementById('graphDiv');
+    myPlot.on('plotly_click', function(data_viz){
+      var pts = '';
+      for(var i=0; i < data_viz.points.length; i++){
+        if(annotations.length != 0){
+          var g = (h*freq/(data_viz.points[i].x*mu));
+
+          annotate_text = 'point '+annotations.length+"<br>"+'g = '+data_viz.points[i].text+"<br>"+
+                        'y = '+data_viz.points[i].y.toPrecision(4);
+          for (j=annotations.length;j>0;j--){
+            annotate_text += '<br>'+'dx('+(j-1)+'-'+(annotations.length)+') = '+Math.abs(annotations[j-1].x-data_viz.points[i].x).toPrecision(4) + " G<br>&nbsp;&nbsp;g<sub>avg</sub>("+(j-1)+"-"+(annotations.length)+") = "+((Number(data_viz.points[i].text)+Number(annotations[j-1].g))/2);
+          }
+                      }else{
+          var g = (h*freq/(data_viz.points[i].x*mu));
+          annotate_text = 'point '+annotations.length+"<br>"+'g = '+data_viz.points[i].text+"<br>"+
+                        'y = '+data_viz.points[i].y.toPrecision(4);
+                      }
+
+          annotation = {
+              arrowhead: 6,
+              ax: 0,
+              ay: -80,
+              bgcolor: 'rgba(255, 255, 255, 0.9)',
+              arrowcolor: 'black',
+              font: {size:12},
+              bordercolor: 'black',
+              borderwidth: 1,
+              borderpad: 1,
+            text: annotate_text,
+            x: data_viz.points[i].x,
+            y: parseFloat(data_viz.points[i].y.toPrecision(4)),
+            g: data_viz.points[i].text
+          }
+          //annotations += self.layout.annotations;
+          //annotations = self.layout.annotations || [];
+          annotations.push(annotation);
+          Plotly.relayout('graphDiv',{annotations: annotations})
+      }
+    });
+  } else {
+    Plotly.addTraces(graphDiv,data_viz);
+  }
+
+}
+
+function resetAnnot(){
+annotations.length=0;
+Plotly.relayout('graphDiv',{annotations: annotations});
+var dataRetrievedLater = graphDiv.data;
+var layoutRetrievedLater = graphDiv.layout;
+}
+
+
+var varXY = []; //array to hold the data to be plotted
+var varXYint = []; //array to hold 1st integrals
+var varXYdoubleint = []; //array to hold 2nd integrals
+
+
+function normalize(arr,norm){
+  var norm_arr = [];
+  orig_span=(_.max([Math.abs(_.max(arr)),Math.abs(_.min(arr))]));
+  for (i=0;i<arr.length;i++){
+    norm_arr.push(arr[i]/orig_span*norm);
+  }
+  return(norm_arr);
+}
+
+//EPR SIMULATION
+//r.push({percent: $("#percent"+ind).val(), g: $("#g"+ind).val(), width: $("#width"+ind).val(), lor: $("#lor"+ind).val(), equiv:[], spin:[], hfc:[]}); 
+
+function eprsim(){
+
+var r2 = [];
+var comp = simparam.children.length;
+var percent = [];
+var g = [];
+var lor = [];
+var width = [];
+for (i=0;i<comp;i++){
+var r2comp = {"percent":0,"g":0,"equiv":[],"hfc":[],"spin":[],"lor":0,"width":0,"intensity":1};
+r2comp.g=document.getElementsByName("gfactor")[i].value;
+r2comp.percent=Number(document.getElementsByName("percent")[i].value);
+r2comp.lor=document.getElementsByName("lor")[i].value;
+r2comp.width=document.getElementsByName("width")[i].value;
+var spinner_input = document.getElementById("spinners"+i);
+for(j=0;j<spinner_input.children.length;j++){
+for(k=0;k<spinner_input.children[j].querySelectorAll('input').length;k++){
+if (spinner_input.children[j].querySelectorAll('input')[k].name == 'equiv'){
+  r2comp.equiv.push(spinner_input.children[j].querySelectorAll('input')[k].value);
+}
+if (spinner_input.children[j].querySelectorAll('input')[k].name == 'spin'){
+  r2comp.spin.push(spinner_input.children[j].querySelectorAll('input')[k].value);
+}
+if (spinner_input.children[j].querySelectorAll('input')[k].name == 'hfc'){
+  r2comp.hfc.push(spinner_input.children[j].querySelectorAll('input')[k].value);
+}
+};
+};
+readAnisotropy(document.getElementById('component'+i), r2comp);
+r2.push(r2comp);
+}
+
+if (!comp && document.getElementById('texteprinput').style.display != 'block'){ // no radical left: nothing to simulate
+  if (graphDiv.data) swapTraces(/^simulation/, []);
+  return;
+}
+r1 = document.getElementById('eprsiminp').value;
+
+if (document.getElementById("texteprinput").style.display == "block"){
+  r=(JSON.parse(r1));
+} else {
+  r = r2;
+}
+
+document.getElementById('eprsiminp').value = JSON.stringify(r);
+
+var demo = "<div style='display: block'><br><h3>EPR simulation data:</h3>";
+/*
+demo += "Number of radicals: "+(r.length)+"<br>";
+for (i=0;i<r.length;i++){
+  demo += "&nbsp;&nbsp; Radical "+(i+1)+" with "+r[i].percent+"% ratio<br>";
+  demo += "&nbsp;&nbsp;&nbsp;&nbsp; g factor = "+r[i].g+"<br>";
+  demo += "&nbsp;&nbsp;&nbsp;&nbsp; Lorentzian component: "+r[i].lor+"%<br>";
+  demo += "&nbsp;&nbsp;&nbsp;&nbsp; Width: "+r[i].width+"%<br>"; 
+  demo += "&nbsp;&nbsp;&nbsp;&nbsp; No of nonequivalent atoms = "+r[i].equiv.length+"<br>";
+  for (j=0;j<r[i].equiv.length;j++){
+    demo += "&nbsp;&nbsp;&nbsp;&nbsp; &nbsp;&nbsp; No of equivalent atoms = "+r[i].equiv[j]+"<br>";
+    demo += "&nbsp;&nbsp;&nbsp;&nbsp; &nbsp;&nbsp;&nbsp;&nbsp; Spin = "+r[i].spin[j]+"&nbsp;&nbsp; HFC = "+r[i].hfc[j]+"<br>";
+  }
+  demo += "<br>";
+}
+*/
+  demo += "Text input:<br>";
+  demo += JSON.stringify(r);
+  demo += "<br></div>";
+document.getElementById("demo").innerHTML = demo;
+
+
+var isEmpty = document.getElementById('graphDiv').innerHTML === "";
+if (isEmpty == true){
+  hide('big_input');
+  show('graphDiv');
+  show('manip_opt');
+  document.getElementById('introTxt').style.display = 'none';
+  document.getElementById('introTxt1').style.display = 'block';
+No_integers=1024;
+} else {
+if (graphDiv.data.length == 0){
+No_integers=1024;
+} else {
+No_integers=graphDiv.data[graphDiv.data.length-1].x.length;  
+}
+}
+
+if (document.getElementById('texteprinput').style.display == 'block' && freqGHz3.value !== ""){
+  freq = document.getElementById('freqGHz3').value*1000000000;
+} else if(freqGHz2.value === ""){
+  freq = document.getElementById('freqGHz').value*1000000000;
+} else {
+  freq = document.getElementById('freqGHz2').value*1000000000;
+}
+mu = document.getElementById('mu').value;
+ge = document.getElementById('ge').value;
+h = document.getElementById('h').value;
+var finished = false;
+calculate();
+}
+
+function calculate() { //read data, parse, calculate and plot spectrum //FROM EPRSIMULATOR.ORG
+  var stick = new Array(r.length);
+  for (var i = 0; i<r.length; i++) {
+    stick[i] = stickspectrum(i);
+  }
+  var eprsimspectra = spectrum(stick);
+  var eprsimspectraname = ["simulation spectra","sim abs spectra","sim second integral"]
+  finished = true;
+
+
+var nosim = 0;
+
+
+if (Object.keys(graphDiv).length != 0){
+  for (i=0;i<graphDiv.data.length;i++){
+    if (graphDiv.data[i].name.startsWith('simulation') == true ){
+      nosim++
+    }
+  };
+}
+
+
+var isEmpty = document.getElementById('graphDiv').innerHTML === "";
+if (isEmpty == true){
+  norm = document.getElementById("intensity").value;
+} else {
+/*  var tracesMax = [];
+  var tracesMin = [];
+  for (i=0;i<graphDiv.data.length;i++){
+    tracesMax.push(_.max(graphDiv.data[i].y));
+    tracesMin.push(_.min(graphDiv.data[i].y));
+  }
+  var traceMax = Math.abs(_.max(tracesMax));
+  var traceMin = Math.abs(_.min(tracesMin));
+  var norm = _.max([traceMax,traceMin]); */
+  norm = document.getElementById("intensity").value;
+}
+
+  var data = [];
+  for (k=0; k<eprsimspectra.length;k++){
+    for (i=0;i<eprsimspectra[k].length;i++){
+      var x_val=[];
+      var y_val=[];
+      var g_val=[];
+      for (j=0;j<eprsimspectra[k][i].length;j++){
+        x_val.push(eprsimspectra[k][i][j][0]);
+        y_val.push(eprsimspectra[k][i][j][1]);
+        g_val.push((h*freq/(eprsimspectra[k][i][j][0]*mu)).toPrecision(7));      
+      }
+      var y_norm_val = normalize(y_val,norm);
+      var trace = {
+        x: x_val,
+        y: y_norm_val,
+        text: g_val,
+        mode: 'lines',
+        type: 'scatter',
+        name: eprsimspectraname[k]+" "+nosim
+      };
+    data.push(trace);
+    }
+  }
+
+var data_viz = [];
+data_viz.push(data[0]);
+  var config = {
+    displayModeBar: true,
+    toImageButtonOptions: {
+      format: "png", // one of png, svg, jpeg, webp
+      filename: "EPR_spectra",
+      height: 800,
+      width: 1200,
+      scale: 4 // Multiply title/legend/axis/canvas sizes by this factor
+    }
+  };
+
+if (isEmpty == true){
+  Plotly.newPlot('graphDiv',data_viz, epLayout(), config);
+      var myPlot = document.getElementById('graphDiv');
+    myPlot.on('plotly_click', function(data_viz){
+      var pts = '';
+      for(var i=0; i < data_viz.points.length; i++){
+        if(annotations.length != 0){
+          var g = (h*freq/(data_viz.points[i].x*mu));
+          annotate_text = 'point '+annotations.length+"<br>"+'g = '+Math.abs(g).toPrecision(7)+"<br>"+
+                        'y = '+data_viz.points[i].y.toPrecision(4);
+          for (j=annotations.length;j>0;j--){
+            annotate_text += '<br>'+'dx('+(j-1)+'-'+(annotations.length)+') = '+Math.abs(annotations[j-1].x-data_viz.points[i].x).toPrecision(4) + " G<br>&nbsp;&nbsp;g<sub>avg</sub>("+(j-1)+"-"+(annotations.length)+") = "+(((h*freq/(data_viz.points[i].x*mu))+(h*freq/(annotations[j-1].x*mu)))/2).toPrecision(7);
+          }
+                      }else{
+          var g = (h*freq/(data_viz.points[i].x*mu));
+          annotate_text = 'point '+annotations.length+"<br>"+'g = '+Math.abs(g).toPrecision(7)+"<br>"+
+                        'y = '+data_viz.points[i].y.toPrecision(4);
+                      }
+
+          annotation = {
+              arrowhead: 6,
+              ax: 0,
+              ay: -80,
+              x:80,
+              bgcolor: 'rgba(255, 255, 255, 0.9)',
+              arrowcolor: 'black',
+              font: {size:12},
+              bordercolor: 'black',
+              borderwidth: 1,
+              borderpad: 1,
+            text: annotate_text,
+            x: data_viz.points[i].x,
+            y: parseFloat(data_viz.points[i].y.toPrecision(4))
+          }
+          //annotations += self.layout.annotations;
+          //annotations = self.layout.annotations || [];
+          annotations.push(annotation);
+          Plotly.relayout('graphDiv',{annotations: annotations})
+      }
+    });
+} else {
+  if (graphDiv.data.length == 0){
+  Plotly.react('graphDiv',data_viz, epLayout(), config);
+  }else{
+   data_viz[0].line = {color: '#d55e00', width: 1.6};
+   swapTraces(/^simulation/, data_viz);
+  }
+}
+
+
+
+var residualExists = graphDiv.data.some(trace => trace.name === 'residual spectra');
+            if (residualExists) {
+                residualFunc();
+            }
+
+} //end function calculate
+
+
+function abspec(){
+  var stick = new Array(r.length);
+  for (var i = 0; i<r.length; i++) {
+    stick[i] = stickspectrum(i);
+  }
+  var eprsimspectra = spectrum(stick);
+  var eprsimspectraname = ["simulation spectra","sim abs. spectra","sim sec. integ."]
+  finished = true;
+  var isEmpty = document.getElementById('graphDiv').innerHTML === "";
+if (isEmpty == true){
+  norm = 1;
+} else {
+  var tracesMax = [];
+  var tracesMin = [];
+  for (i=0;i<graphDiv.data.length;i++){
+    tracesMax.push(_.max(graphDiv.data[i].y));
+    tracesMin.push(_.min(graphDiv.data[i].y));
+  }
+  var traceMax = Math.abs(_.max(tracesMax));
+  var traceMin = Math.abs(_.min(tracesMin));
+  var norm = _.max([traceMax,traceMin]);
+}
+
+  var data = [];
+  for (k=0; k<eprsimspectra.length;k++){
+    for (i=0;i<eprsimspectra[k].length;i++){
+      var x_val=[];
+      var y_val=[];
+      var g_val=[];
+      for (j=0;j<eprsimspectra[k][i].length;j++){
+        x_val.push(eprsimspectra[k][i][j][0]);
+        y_val.push(eprsimspectra[k][i][j][1]);
+        g_val.push((h*freq/(eprsimspectra[k][i][j][0]*mu)).toPrecision(7));      
+      }
+      var y_norm_val = normalize(y_val,norm);
+      var trace = {
+        x: x_val,
+        y: y_norm_val,
+        text: g_val,
+        mode: 'lines',
+        type: 'scatter',
+        name: eprsimspectraname[k]
+      };
+    data.push(trace);
+    }
+  }
+  var data_viz=[];
+  data_viz.push(data[1]);
+  //Plotly.addTraces(graphDiv,data_viz);
+    for (i=0;i<graphDiv.data.length;i++){
+       if (graphDiv.data[i].name.startsWith('sim abs') == true ){
+        Plotly.deleteTraces(graphDiv,i);
+      }
+    }
+   Plotly.addTraces(graphDiv,data_viz);
+
+}
+
+function doublint(){
+  var stick = new Array(r.length);
+  for (var i = 0; i<r.length; i++) {
+    stick[i] = stickspectrum(i);
+  }
+  var eprsimspectra = spectrum(stick);
+  var eprsimspectraname = ["simulation spectra","sim abs. spectra","sim sec. integ."]
+  finished = true;
+  var isEmpty = document.getElementById('graphDiv').innerHTML === "";
+if (isEmpty == true){
+  norm = 1;
+} else {
+  var tracesMax = [];
+  var tracesMin = [];
+  for (i=0;i<graphDiv.data.length;i++){
+    tracesMax.push(_.max(graphDiv.data[i].y));
+    tracesMin.push(_.min(graphDiv.data[i].y));
+  }
+  var traceMax = Math.abs(_.max(tracesMax));
+  var traceMin = Math.abs(_.min(tracesMin));
+  var norm = _.max([traceMax,traceMin]);
+}
+
+  var data = [];
+  for (k=0; k<eprsimspectra.length;k++){
+    for (i=0;i<eprsimspectra[k].length;i++){
+      var x_val=[];
+      var y_val=[];
+      var g_val=[];
+      for (j=0;j<eprsimspectra[k][i].length;j++){
+        x_val.push(eprsimspectra[k][i][j][0]);
+        y_val.push(eprsimspectra[k][i][j][1]);
+        g_val.push((h*freq/(eprsimspectra[k][i][j][0]*mu)).toPrecision(7));      
+      }
+      var y_norm_val = normalize(y_val,norm);
+      var trace = {
+        x: x_val,
+        y: y_norm_val,
+        text: g_val,
+        mode: 'lines',
+        type: 'scatter',
+        name: eprsimspectraname[k]
+      };
+    data.push(trace);
+    }
+  }
+  var data_viz=[];
+  data_viz.push(data[2]);
+  //Plotly.addTraces(graphDiv,data_viz);
+      for (i=0;i<graphDiv.data.length;i++){
+       if (graphDiv.data[i].name.startsWith('sim sec') == true ){
+        Plotly.deleteTraces(graphDiv,i);
+      }
+    }
+   Plotly.addTraces(graphDiv,data_viz);
+}
+
+function stickspectrum(w) { //w is the component number //FROM EPRSIMULATOR.ORG
+
+  if (typeof EPRfit !== 'undefined') return null; // exact engine (eprfit.js) does not need rounded sticks
+  var stick = new Array(2); //returns stick spectrum array containing stick[0] is intensity and stick[1] is position
+  stick[0] = new Array();
+  stick[1] = new Array();
+  stick[0][0] = 1;
+  stick[1][0] = h*freq/(r[w].g*mu) //centre field
+
+  for (var j = 0; j < r[w].equiv.length; j++) { //loop through each type of nucleus
+    for (var i = stick[0].length-1; i >= 0; i--) { //loop through each peak and generate splitting pattern: split each peak into 2nI+1 lines, total intensity (2I+1)^n), separated by a hyperfine.
+      stick[0][i] /= Math.pow((2*r[w].spin[j]+1), r[w].equiv[j]); //intensity of the smallest multiplet component
+      stick[1][i] -= r[w].equiv[j]*r[w].spin[j]*r[w].hfc[j]; //position of the 1st line
+      for (var k = 0; k < 2*r[w].equiv[j]*r[w].spin[j]; k++) { //add 2I new lines with zero intensity
+        stick[1].splice(i+k+1, 0, stick[1][i]+r[w].hfc[j]*(k+1));
+        stick[0].splice(i+k+1, 0, 0);
+      }
+      for (var k = 0; k < r[w].equiv[j]; k++) {//calculate intensities in the splitting pattern for each nucleus of the same type
+        for (var m = i+2*r[w].spin[j]*k; m >= i; m--) {//now add intensities to the new lines; loop through each old line in reverse
+          for (var ii = 0; ii < 2*r[w].spin[j]; ii++) stick[0][m+ii+1] += stick[0][m];
+        }  
+      }
+    }
+  }
+  return stick;
+} // end function stickspectrum
+
+function spectrumClassic (stick) {//calculates a spectrum from stick spectra and lineshapes.  //FROM EPRSIMULATOR.ORG
+  var xmin=Infinity, xmax=0;
+  for (var k = 0; k<r.length; k++) { //calculate the scale. width of the combined spectrum includes 10 times the peak-to-peak widths for all peaks.
+    xmin = Math.min(Math.min.apply(Math, stick[k][1])-10*r[k].width, xmin);
+    xmax = Math.max(Math.max.apply(Math, stick[k][1])+10*r[k].width, xmax);
+  }
+  var tmp = xmax-xmin;
+  xmax += tmp*0.05; //add padding so that very sharp lines are not too close to the edge
+  xmin -= tmp*0.05;
+  var step = (xmax-xmin)/(No_integers-1);
+
+  varXY[0] = [];
+  varXYint[0] = [];
+  varXYdoubleint[0] = [];
+  for (var i = 0; i < No_integers; i++) { //initialise arrays
+    varXY[0][i] = [];
+    varXY[0][i].push(xmin + step*i);
+    varXY[0][i].push(0);
+    varXYint[0][i] = [];
+    varXYint[0][i].push(varXY[0][i][0]);
+    varXYint[0][i].push(0);
+    varXYdoubleint[0][i] = [];
+    varXYdoubleint[0][i].push(varXY[0][i][0]);
+    varXYdoubleint[0][i].push(0);
+  }
+  for (var k = 0; k<r.length; k++) {//sum up all components
+    var sticks = new Array(No_integers); //array to hold the stick spectrum
+    for (var i = 0; i<stick[k][0].length; i++) {//put the stick lines into an empty spectrum
+      var j = Math.round((stick[k][1][i]-xmin)/step); //position of the line in the spectrum
+      sticks[j] = sticks[j]?sticks[j]+stick[k][0][i]:stick[k][0][i]; //intensity
+    }
+    var tmp = new Array(No_integers); //index of peaks
+    var ind = 0;
+    for (var i = 0;i<No_integers;i++) if (sticks[i]) { //build an index of peaks - speeds up calculations.
+      tmp[ind]=i;
+      ind++
+    }        
+    var tmpint = new Array(No_integers); //to hold integral for each component
+    var tmpdoubleint = new Array(No_integers); //to hold double integral for each component
+    for (var i = 0; i<No_integers;i++) tmpint[i]=0;
+    tmpdoubleint[0]=0;
+    var rwid = Number(r[k].width);//boosts performance
+    var rwid2 = Math.pow(rwid, 2);
+    var lortmp = Number(r[k].percent)*Number(r[k].lor)/100*Math.sqrt(3)/Math.PI; //multiplier for Lorentzian line; performance booster
+    var gaustmp = Number(r[k].percent)*(100-Number(r[k].lor))/100*Math.sqrt(2/Math.PI);  //multiplier for Gaussian line; performance booster
+    for (var i = 0; i < No_integers; i++) {//for every point, adds together intensities for each line - this need to be replaced with the convolution method!
+      for (var j = 0; j < ind; j++) { //compute contribution for each peak of each component
+        var delta = varXY[0][i][0]-varXY[0][tmp[j]][0];
+        var delta2 = Math.pow(delta, 2);
+        if ((rwid>step && Math.abs(-0.5*rwid-delta)<0.5*step) || (rwid<step && -0.5*rwid-delta>0 && -0.5*rwid-delta<step)) {//if width greater than increment and the max (e.g., stick position - 0.5*linewidth) is within half-step from the field position; or width is less than field increment, and the max is within the step above the field position: then as the centre corresponds to data point, min and max are on the opposite side, move max to left, min to right - otherwise intergals do not work.
+          varXY[0][i][1] += sticks[tmp[j]]*(lortmp*0.5/rwid2+gaustmp*2/Math.sqrt(Math.E)/rwid2); //add half-max for both Lor and Gaus lines
+        }
+        else if ((rwid>step && Math.abs(0.5*rwid-delta)<0.5*step) || (rwid<step && delta-0.5*rwid>0 && delta-0.5*rwid<step)) {//if width greater than increment and the min (e.g., stick position + 0.5*linewidth) is within half-step from the field position; or width is less than field increment, the min is within the step below the field position
+          varXY[0][i][1] -= sticks[tmp[j]]*(lortmp*0.5/rwid2+gaustmp*2/Math.sqrt(Math.E)/rwid2); //subtract half-max for both Lor and Gaus lines
+        } 
+        else varXY[0][i][1] += sticks[tmp[j]]*(gaustmp*(-4)/rwid/rwid2*delta*Math.exp(-2*delta2/rwid2)+lortmp*(-delta)*rwid/Math.pow((delta2+3/4*rwid2), 2)); //normal calculations for all other cases, Gaussian + Lorentzian
+        tmpint[i] += sticks[tmp[j]]*(gaustmp*Math.exp(-2*delta2/rwid2)/rwid + lortmp/2/rwid/(0.75+delta2/rwid2)) //Gaussian + Lorentzian integrals - calculated explicitly to avoid errors of integration
+      }
+    }
+    for (var j = 1; j < No_integers; j++) tmpdoubleint[j] = tmpdoubleint[j-1] + step*(tmpint[j]+tmpint[j-1])/2; //double integral
+    var i = tmpdoubleint[No_integers-1]/Number(r[k].percent); //how much integral is above theoretical (only happens for very sharp lines)
+    for (var j = 1; j < No_integers; j++) {
+      varXYdoubleint[0][j][1] += i>1?tmpdoubleint[j]/i:tmpdoubleint[j]; //if double integral is above theoretical, normalise it
+      varXYint[0][j][1] += tmpint[j];
+    }
+  }
+return([varXY,varXYint,varXYdoubleint]);
+} //end function spectrum
+
+
+function overlap(){
+var dataRetrievedLater = graphDiv.data;
+var newData = [];
+var layoutRetrievedLater = graphDiv.layout;
+var panorama = document.getElementById('panorama').value;
+for (j=0;j<dataRetrievedLater.length;j++){
+  var val = Number(j*panorama);
+  newval = baselineFuncSoloPan(dataRetrievedLater[j],val);
+  //newval = dataRetrievedLater[i];
+  newData.push(newval);
+}
+Plotly.react(graphDiv,newData,layoutRetrievedLater);
+}
+
+
+function overlap1(){
+var dataRetrievedLater = graphDiv.data;
+var newData = [];
+var layoutRetrievedLater = graphDiv.layout;
+var panorama = document.getElementById('panorama1').value;
+for (j=0;j<dataRetrievedLater.length;j++){
+  var val = Number(j*panorama);
+  newval = baselineFuncSoloPan(dataRetrievedLater[j],val);
+  //newval = dataRetrievedLater[i];
+  newData.push(newval);
+}
+Plotly.react(graphDiv,newData,layoutRetrievedLater);
+}
+
+
+</script>
+</body>
+</html>
