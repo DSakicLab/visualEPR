@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>visualEPR, import of ORCA and Gaussian outputs</title>
+<style>
+:root{--ink:#17212b;--mute:#5b6875;--line:#d9dfe5;--soft:#f4f6f8;--acc:#0b5c7d;--acc2:#084761;--warn:#a63a00;--ok:#1d6b3a;--r:6px}
+*{box-sizing:border-box}body{margin:0;color:var(--ink);background:#fff;font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;padding:14px 24px;border-bottom:1px solid var(--line)}h1{font-size:20px;margin:0}header span{color:var(--warn);font-size:14px}
+main{max-width:1320px;margin:0 auto;padding:20px 24px 60px}section{margin-bottom:34px}h2{font-size:18px;margin:0 0 8px}p{margin:0 0 10px}.hint{font-size:13px;color:var(--mute)}
+.drop{display:block;border:1.5px dashed #93a1ae;border-radius:var(--r);padding:22px;text-align:center;cursor:pointer;background:var(--soft)}.drop.over{border-color:var(--acc);background:#e8f1f5}.drop input{position:absolute;opacity:0;width:1px;height:1px}.drop:focus-within{outline:2px solid var(--acc);outline-offset:2px}.drop b{display:block}
+.scroll{overflow:auto;border:1px solid var(--line);border-radius:var(--r);max-height:460px}table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}th,td{padding:6px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}thead th{position:sticky;top:0;background:var(--soft);z-index:1;font-weight:600}tbody tr:last-child td{border-bottom:0}td.n,th.n{text-align:right;white-space:nowrap}tr.sel td{background:#eef5f8}
+.file{overflow-wrap:anywhere;min-width:170px}.bad{color:var(--warn)}.ok{color:var(--ok)}.dim{color:#8a96a1}
+button,select,input{font:inherit;font-size:14px}button{border:1px solid #c3ccd5;background:#fff;border-radius:var(--r);padding:6px 12px;cursor:pointer}button:hover{background:var(--soft)}button.primary{background:var(--acc);border-color:var(--acc);color:#fff}button.primary:hover{background:var(--acc2)}button.x{padding:1px 8px}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}input[type=number],select{border:1px solid #c3ccd5;border-radius:var(--r);padding:6px 8px;background:#fff;color:inherit;max-width:100%}input[type=checkbox],input[type=radio]{accent-color:var(--acc)}
+.bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;margin:10px 0}.bar label{display:grid;gap:2px;font-size:13px;color:var(--mute)}.bar label.c{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--ink)}.bar input[type=number]{width:104px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:24px}@media(max-width:900px){.two{grid-template-columns:minmax(0,1fr)}main{padding:16px}header{padding:12px 16px}}
+canvas{width:100%;height:400px;border:1px solid var(--line);border-radius:var(--r);touch-action:none;cursor:grab;display:block}#plot{height:400px;overflow:hidden;border:1px solid var(--line);border-radius:var(--r)}progress{width:100%}[hidden]{display:none!important}
+</style></head><body>
+<header><h1>visualEPR: import of ORCA and Gaussian outputs</h1><span id="link" class="hint" style="color:var(--mute)"></span></header>
+<main>
+<section><label class="drop" id="drop"><input type="file" id="files" multiple accept=".out,.log,.txt,.OUT,.LOG,text/plain"><b>Add ORCA or Gaussian output files</b><span class="hint">Select several at once or drop them here. Only the EPR data and the structure are read. The files stay on your computer.</span></label>
+<progress id="prog" max="1" value="0" hidden></progress><p id="msg" class="hint" role="status"></p></section>
+<div id="work" hidden>
+<section><h2>Calculations and structures</h2><p class="hint">All structures are compared with the reference. Bonds are derived from the interatomic distances.</p>
+<div class="scroll"><table id="tf"></table></div><div id="renum"></div></section>
+<section><h2>Hyperfine couplings</h2>
+<div class="bar"><span id="els" class="bar" style="margin:0"></span><label>Show from |A| / G<input type="number" id="min" value="0.5" min="0" step="0.1"></label><label class="c"><input type="checkbox" id="methyl" checked>Average CH₃ and CF₃ groups</label><label class="c" title="Also averages atoms that only rotation or exchange makes equivalent, such as ortho hydrogens of a phenyl ring. Do not use it for CH2 groups next to a stereocentre."><input type="checkbox" id="equiv">Average all equivalent atoms</label><label>Average over files<select id="avg"><option value="b">Boltzmann</option><option value="m">simple mean</option></select></label><label>Temperature / K<input type="number" id="T" value="298.15" min="1" step="1"></label><button id="csv">Download table (CSV)</button></div>
+<div class="scroll"><table id="ta"></table></div><p class="hint" id="note"></p></section>
+<section class="two"><div><h2>Structure</h2><div class="bar"><label>Calculation<select id="ms"></select></label><label class="c"><input type="checkbox" id="lab" checked>Atom numbers</label></div><canvas id="mol" aria-label="Structure of the selected calculation. Drag to rotate."></canvas><p class="hint">Drag to rotate, scroll to zoom. Orange marks atoms numbered differently from the reference.</p></div>
+<div><h2>Spectrum</h2><div class="bar"><label>Parameters from<select id="src"></select></label><label>Sample<select id="reg"><option value="iso">solution</option><option value="pow">powder / frozen</option></select></label><label>g<input type="number" id="g" step="0.0001"></label><label>Frequency / GHz<input type="number" id="f" value="9.8500" step="0.01"></label><label>Linewidth / G<input type="number" id="w" value="0.8" min="0.05" step="0.1"></label><label>Lorentzian / %<input type="number" id="l" value="50" min="0" max="100" step="10"></label></div>
+<div id="plot"></div><p class="hint" id="sn"></p><div class="bar"><button class="primary" id="send" hidden>Import into visualEPR</button><button id="addr" hidden>Add as another radical</button><button id="copy">Copy parameters</button><button id="json">Download parameters</button></div><p class="hint" id="sent" role="status"></p><p class="hint" id="how">In visualEPR, paste copied parameters under Simulate, Text input.</p></div></section>
+</div></main>
+<script src="lib/plotly-basic-2.18.0.min.js"></script><script src="eprfit.js"></script><script src="epr-qc.js"></script>
+<script>
+'use strict';
+var S = { list: [], ref: 0, el: {}, cmp: [] }, $ = function (i) { return document.getElementById(i); };
+var COL = { H: '#e9edf0', C: '#5c6670', N: '#2f5fd0', O: '#d3352b', F: '#58a83c', S: '#d8b21c', P: '#e07b1a', Cl: '#3aa655', Br: '#94402b' };
+function el(t, txt, cls) { var e = document.createElement(t); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; }
+function good(o) { return o.atoms && o.nuclei; }
+function num(id, d) { var v = parseFloat($(id).value); return isFinite(v) ? v : d; }
+
+function add(files) {
+  files = Array.prototype.slice.call(files); if (!files.length) return; $('prog').hidden = false; var k = 0, skipped = [], bad = [];
+  (function next() {
+    if (k === files.length) { $('prog').hidden = true; $('msg').textContent = (files.length - bad.length - skipped.length) + ' of ' + files.length + ' files read.' + (bad.length ? ' Not an ORCA or Gaussian output with a structure: ' + bad.join(', ') + '.' : '') + (skipped.length ? ' Already loaded: ' + skipped.join(', ') + '.' : ''); update(); return; }
+    var f = files[k], id = f.name + '|' + f.size; $('msg').textContent = 'Reading ' + f.name + ' (' + (k + 1) + ' of ' + files.length + ')';
+    if (S.list.some(function (q) { return q.id === id; })) { skipped.push(f.name); k++; next(); return; }
+    EPRqc.parseFile(f, function (p) { $('prog').value = (k + p) / files.length; }).then(function (o) { if (good(o)) { o.id = id; S.list.push(o); } else bad.push(f.name); }, function () { bad.push(f.name); }).then(function () { k++; next(); });
+  })();
+}
+function short(o) { return o.name.replace(/\.(out|log|txt)$/i, ''); }
+function update() {
+  $('work').hidden = !S.list.length; if (!S.list.length) return; if (S.ref >= S.list.length) S.ref = 0;
+  var R = S.list[S.ref]; S.cmp = S.list.map(function (o) { return EPRqc.compare(R, o); });
+  S.list.forEach(function (o) { o.nuclei.forEach(function (n) { if (!(n.el in S.el)) S.el[n.el] = ['H', 'N', 'F', 'P'].indexOf(n.el) >= 0; }); });
+  var e = $('els'); e.textContent = ''; Object.keys(S.el).sort().forEach(function (k) { var l = el('label', null, 'c'), c = el('input'); c.type = 'checkbox'; c.checked = S.el[k]; c.onchange = function () { S.el[k] = c.checked; couplings(); }; l.append(c, k); e.append(l); });
+  fileTable(); selects(); couplings(); draw();
+}
+function fileTable() {
+  var t = $('tf'), R = S.list[S.ref]; t.textContent = ''; var h = el('thead'), r = el('tr'); ['Ref.', 'File', 'Program and method', 'Formula', 'Charge, mult.', 'g', 'Couplings', 'Numbering against the reference', 'Checks', ''].forEach(function (x) { r.append(el('th', x)); }); h.append(r); t.append(h);
+  var b = el('tbody'); S.list.forEach(function (o, i) {
+    var r = el('tr', null, i === S.ref ? 'sel' : ''), c = el('td'), q = el('input'); q.type = 'radio'; q.name = 'ref'; q.checked = i === S.ref; q.setAttribute('aria-label', 'Use ' + o.name + ' as reference'); q.onchange = function () { S.ref = i; update(); }; c.append(q); r.append(c, el('td', o.name, 'file'));
+    c = el('td', o.version); c.append(el('br'), el('span', o.method.replace(/^[#!]\s*/, ''), 'dim')); r.append(c, el('td', o.fragments.length > 1 ? o.fragments.join(' + ') : o.formula), el('td', (o.charge == null ? '?' : o.charge) + ', ' + (o.mult == null ? '?' : o.mult)), el('td', o.g ? o.g.iso.toFixed(5) : 'not calculated', o.g ? '' : 'dim'), el('td', String(o.nuclei.length)));
+    var m = S.cmp[i], s = i === S.ref ? 'reference' : m.text; r.append(el('td', s, i === S.ref ? 'dim' : m.status === 'same' || (m.status === 'contains' && !m.moved.length) ? 'ok' : 'bad'));
+    r.append(el('td', o.problems.length ? o.problems.join('. ') : 'no problems', o.problems.length ? 'bad' : 'ok')); c = el('td'); q = el('button', '×', 'x'); q.setAttribute('aria-label', 'Remove ' + o.name); q.onclick = function () { S.list.splice(i, 1); if (S.ref > i || S.ref === S.list.length) S.ref = Math.max(0, S.ref - 1); update(); }; c.append(q); r.append(c); b.append(r);
+  }); t.append(b);
+  var d = $('renum'); d.textContent = ''; S.cmp.forEach(function (m, i) { if (!m.map || !m.moved.length) return; var o = S.list[i], q = el('details'), p = el('p', m.moved.map(function (k) { return R.atoms[k].el + (k + 1) + ' → ' + o.atoms[m.map[k]].el + (m.map[k] + 1); }).join(', '), 'hint'); q.append(el('summary', 'Changed numbers in ' + short(o) + ' (reference → file)'), p); d.append(q); });
+}
+/* rows of the coupling table: nuclei of the reference, all other calculations mapped onto its numbering */
+function rows() {
+  var R = S.list[S.ref], use = S.list.map(function (o, i) { return i; }).filter(function (i) { return S.cmp[i].map; }), out = [];
+  var opt = { elements: S.el, min: 0, methyl: $('methyl').checked, equivalent: $('equiv').checked }, all = use.map(function (i) { var by = {}; S.list[i].nuclei.forEach(function (n) { by[n.n - 1] = n; }); return by; });
+  EPRqc.group(R, opt).forEach(function (g) {
+    var v = use.map(function (i, k) { var s = 0, c = 0; g.atoms.forEach(function (a) { var n = all[k][S.cmp[i].map[a - 1]]; if (n) { s += n.aG; c++; } }); return c === g.atoms.length ? s / c : null; });
+    out.push({ g: g, v: v });
+  }); var bz = EPRqc.boltzmann(use.map(function (i) { return S.list[i]; }), use.map(function (i) { return S.cmp[i]; }), num('T', 0)), want = $('avg').value === 'b', w = want && bz.w ? bz.w : use.map(function () { return 1 / use.length; });
+  return { use: use, rows: out, w: w, bz: bz, boltz: want && !!bz.w, want: want };
+}
+function mean(v, w) { return v.length && v.every(function (x) { return x != null; }) ? v.reduce(function (a, b, i) { return a + b * w[i]; }, 0) : null; }   // only if every file has the value
+function fix(x, d) { return x == null ? '–' : x.toFixed(d); }
+function couplings() {
+  var q = rows(), min = num('min', 0), t = $('ta'), R = S.list[S.ref], multi = q.use.length > 1, sh = q.rows.filter(function (r) { return r.v.some(function (x) { return x != null && Math.abs(x) >= min; }); });
+  t.textContent = ''; var h = el('thead'), r = el('tr'); r.append(el('th', 'Atoms (numbers of the reference)')); q.use.forEach(function (i) { r.append(el('th', short(S.list[i]), 'n file')); }); if (multi) { r.append(el('th', q.boltz ? 'Boltzmann average' : 'Simple mean', 'n'), el('th', 'Range', 'n')); } h.append(r); t.append(h);
+  var b = el('tbody'); if (multi && q.boltz) { r = el('tr', null, 'sel'); r.append(el('td', 'Weight (relative ' + (q.bz.kind === 'enthalpies' ? 'enthalpy' : 'energy') + ')')); q.w.forEach(function (x, k) { r.append(el('td', (100 * x).toFixed(1) + '% (' + q.bz.dE[k].toFixed(1) + ' kJ/mol)', 'n')); }); r.append(el('td'), el('td')); b.append(r); }
+  sh.forEach(function (w) { var r = el('tr'); r.append(el('td', (w.g.n > 1 ? w.g.n + ' × ' : '') + w.g.iso + w.g.el + '  ' + w.g.atoms.map(function (a) { return w.g.el + a; }).join(', '))); w.v.forEach(function (x) { r.append(el('td', x == null ? '–' : x.toFixed(2), 'n')); }); if (multi) { var y = w.v.filter(function (x) { return x != null; }); r.append(el('td', fix(mean(w.v, q.w), 2), 'n'), el('td', (Math.max.apply(0, y) - Math.min.apply(0, y)).toFixed(2), 'n')); } b.append(r); });
+  if (!sh.length) { var e = el('tr'), d = el('td', 'No couplings in this selection. Select more elements or lower the limit.'); d.colSpan = q.use.length + 3; e.append(d); b.append(e); } t.append(b);
+  var left = S.list.filter(function (o, i) { return !S.cmp[i].map; }).map(short), av = !multi ? '' : q.boltz ? ' Boltzmann weights from ' + q.bz.kind + ' at ' + num('T', 0) + ' K.' + (q.bz.text ? ' ' + q.bz.text + '.' : '') : q.want ? ' No Boltzmann weights, because ' + q.bz.text + '. The table shows a simple mean.' : '';
+  $('note').textContent = 'Isotropic couplings in gauss with their calculated sign, converted from MHz with the calculated g value or, without one, with g = 2.00232.' + av + (left.length ? ' Not in the table because the structure differs from the reference: ' + left.join(', ') + '.' : '');
+  spectrum();
+}
+function csv() {
+  var q = rows(), z = function (s) { s = String(s); if (/^[=+\-@]/.test(s) && isNaN(s)) s = "'" + s; return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }, L = [['atoms', 'isotope', 'nuclei'].concat(q.use.map(function (i) { return S.list[i].name + ' / G'; }), [q.boltz ? 'Boltzmann average / G' : 'simple mean / G'])]; if (q.boltz) L.push(['Boltzmann weight', '', ''].concat(q.w.map(function (x) { return x.toFixed(5); }), ['']));
+  q.rows.forEach(function (w) { L.push([w.g.atoms.map(function (a) { return w.g.el + a; }).join(' '), w.g.iso + w.g.el, w.g.n].concat(w.v.map(function (x) { return x == null ? '' : x.toFixed(4); }), [mean(w.v, q.w) == null ? '' : mean(w.v, q.w).toFixed(4)])); });
+  save('epr_couplings.csv', L.map(function (r) { return r.map(z).join(','); }).join('\n'), 'text/csv');
+}
+function save(n, s, t) { var a = el('a'); a.href = URL.createObjectURL(new Blob([s], { type: t })); a.download = n; document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000); }
+
+/* ---- spectrum ---- */
+function selects() {
+  var old = $('src').value, m = $('ms').value; $('src').textContent = ''; $('ms').textContent = ''; S.list.forEach(function (o, i) { [['src'], ['ms']].forEach(function (k) { var p = el('option', short(o)); p.value = i; $(k[0]).append(p); }); });
+  if (S.cmp.filter(function (c) { return c.map; }).length > 1) { var p = el('option', 'Average of the calculations in the table'); p.value = 'mean'; $('src').append(p); }
+  [['src', old], ['ms', m]].forEach(function (k) { if (k[1] !== '' && $(k[0]).querySelector('option[value="' + k[1] + '"]')) $(k[0]).value = k[1]; else $(k[0]).value = String(S.ref); }); setG();
+}
+function source() { var v = $('src').value; return v === 'mean' ? null : S.list[Number(v)]; }
+function setG() { var o = source(), g = null; if (o) g = o.g && o.g.iso; else { var q = rows(); g = mean(q.use.map(function (i) { return S.list[i].g ? S.list[i].g.iso : null; }), q.w); } $('g').value = (g || 2.0058).toFixed(5); S.gcalc = !!g; }
+function params() {
+  var o = source(), pow = $('reg').value === 'pow' && o, min = num('min', 0), gs, g = num('g', 2.0058), note = [];
+  if (o) gs = EPRqc.group(o, { elements: S.el, min: min, methyl: $('methyl').checked, equivalent: $('equiv').checked });
+  else { var Q = rows(); gs = Q.rows.map(function (w) { var a = mean(w.v, Q.w); return { el: w.g.el, iso: w.g.iso, key: w.g.key, I: w.g.I, n: w.g.n, atoms: w.g.atoms, aG: a }; }).filter(function (q) { return q.aG != null && Math.abs(q.aG) >= min; }); note.push(Q.boltz ? 'Boltzmann average at ' + num('T', 0) + ' K.' : 'Simple mean.'); }
+  gs = gs.filter(function (q) { return q.I > 0; });
+  if ($('reg').value === 'pow' && !o) note.push('Tensors cannot be averaged over different orientations, so the average is shown as a solution spectrum.');
+  if (pow) { if (gs.length > 4) { note.push('Only the four largest groups are used for the powder spectrum.'); gs = gs.slice(0, 4); } if (gs.some(function (q) { return !q.t; })) note.push('Some couplings have no calculated tensor and are isotropic.'); if (!o.g) note.push('No g tensor was calculated, so g is isotropic.');
+    var a = Math.max.apply(0, gs.map(function (q) { return q.t && q.t.angle || 0; })); if (a > 15) note.push('The axes of g and A differ by up to ' + a.toFixed(0) + '°. The simulation treats them as parallel.'); }
+  if (!S.gcalc) note.push('g was not calculated. 2.0058 is a typical nitroxide value. Enter your own.');
+  var gv = g; if (pow && o.g) { var d = g - o.g.iso; gv = o.g.v.map(function (v) { return v + d; }); }
+  return { v: EPRqc.toVisual(gs, gv, { lor: num('l', 50), width: num('w', .8), tensors: pow }), note: note, n: gs.length };
+}
+function spectrum() {
+  var p; try { p = params(); var rad = EPRfit.fromVisual([p.v]), f = num('f', 9.85) * 1e9, B = f / (EPRfitG() * num('g', 2.0058)), half = 8 * num('w', .8);
+    rad[0].nuclei.forEach(function (n) { half += n.n * n.I * Math.max.apply(null, n.A) * 1.05; }); if (Array.isArray(p.v.g)) half += B * (p.v.g[2] - p.v.g[0]) / 2 / num('g', 2);
+    var N = 2048, x = [], i; for (i = 0; i < N; i++) x.push(B - half + 2 * half * i / (N - 1)); var y = EPRfit.simulate(x, f, rad, { modG: 0 });
+    Plotly.react('plot', [{ x: x, y: Array.from(y), mode: 'lines', line: { color: '#0b5c7d', width: 1.4 }, hoverinfo: 'x' }], { margin: { l: 14, r: 14, t: 12, b: 42 }, xaxis: { title: 'Magnetic field / G', tickformat: '.0f', zeroline: false, gridcolor: '#eef1f4' }, yaxis: { showticklabels: false, zeroline: false, showgrid: false }, showlegend: false }, { responsive: true, displaylogo: false });
+    $('sn').textContent = p.n + (p.n === 1 ? ' group' : ' groups') + ' of nuclei with |A| of at least ' + num('min', 0) + ' G. ' + p.note.join(' '); } catch (e) { Plotly.purge('plot'); $('sn').textContent = 'The spectrum could not be simulated: ' + e.message; }
+}
+function EPRfitG() { return 1.39962449e6; }                       // Hz per gauss for g = 1
+function text() { return JSON.stringify([params().v], null, 1); }
+
+/* ---- structure viewer ---- */
+var V = { a: .4, b: -.5, z: 1 };
+function draw() {
+  var o = S.list[Number($('ms').value)]; if (!o) return; var c = $('mol'), dpr = window.devicePixelRatio || 1, W = c.clientWidth, H = c.clientHeight; c.width = W * dpr; c.height = H * dpr; var x = c.getContext('2d'); x.scale(dpr, dpr);
+  var n = o.atoms.length, m = [0, 1, 2].map(function (k) { return o.atoms.reduce(function (s, a) { return s + a.x[k]; }, 0) / n; }), ca = Math.cos(V.a), sa = Math.sin(V.a), cb = Math.cos(V.b), sb = Math.sin(V.b);
+  var P = o.atoms.map(function (a) { var u = a.x[0] - m[0], v = a.x[1] - m[1], w = a.x[2] - m[2], p = ca * u + sa * w, q = -sa * u + ca * w; return [p, cb * v - sb * q, sb * v + cb * q]; }), R = Math.max.apply(0, P.map(function (p) { return Math.hypot(p[0], p[1], p[2]); }).concat(1)), s = V.z * Math.min(W, H) / 2.15 / R, X = function (p) { return [W / 2 + p[0] * s, H / 2 - p[1] * s]; };
+  var i = S.list.indexOf(o), cm = S.cmp[i], mark = {}; if (cm.map) cm.moved.forEach(function (k) { if (cm.map[k] >= 0) mark[cm.map[k]] = 1; });
+  var it = []; o.graph.nb.forEach(function (nb, a) { nb.forEach(function (b) { if (a < b) it.push([(P[a][2] + P[b][2]) / 2 - .2, a, b]); }); it.push([P[a][2], a]); }); it.sort(function (a, b) { return a[0] - b[0]; });
+  it.forEach(function (t) {
+    if (t.length === 3) { var a = X(P[t[1]]), b = X(P[t[2]]); x.strokeStyle = '#9aa5af'; x.lineWidth = Math.max(1.5, s * .12); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.stroke(); return; }
+    var k = t[1], p = X(P[k]), e = o.atoms[k].el, r = Math.max(3, s * (e === 'H' ? .22 : .34)); x.fillStyle = COL[e] || '#b06bc2'; x.strokeStyle = mark[k] ? '#e0701a' : '#46505a'; x.lineWidth = mark[k] ? 3 : .8; x.beginPath(); x.arc(p[0], p[1], r, 0, 7); x.fill(); x.stroke();
+    if ($('lab').checked) { x.font = Math.max(9, Math.min(13, s * .32)) + 'px system-ui, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 3; x.strokeStyle = 'rgba(255,255,255,.9)'; x.strokeText(k + 1, p[0] + r + 5, p[1] - r); x.fillStyle = '#17212b'; x.fillText(k + 1, p[0] + r + 5, p[1] - r); }
+  });
+}
+(function () { var c = $('mol'), d = null; c.onpointerdown = function (e) { d = [e.clientX, e.clientY]; c.setPointerCapture(e.pointerId); }; c.onpointermove = function (e) { if (!d) return; V.a += (e.clientX - d[0]) * .01; V.b += (e.clientY - d[1]) * .01; d = [e.clientX, e.clientY]; draw(); }; c.onpointerup = c.onpointercancel = function () { d = null; }; c.addEventListener('wheel', function (e) { e.preventDefault(); V.z = Math.min(6, Math.max(.4, V.z * Math.exp(-e.deltaY * .001))); draw(); }, { passive: false }); })();
+
+$('files').onchange = function () { add(this.files); this.value = ''; };
+['dragover', 'dragleave', 'drop'].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); $('drop').classList.toggle('over', n === 'dragover'); if (n === 'drop') add(e.dataTransfer.files); }); });
+['min', 'methyl', 'equiv'].forEach(function (i) { $(i).onchange = couplings; }); ['avg', 'T'].forEach(function (i) { $(i).onchange = function () { if (!source()) setG(); couplings(); }; }); ['reg', 'g', 'f', 'w', 'l'].forEach(function (i) { $(i).onchange = spectrum; }); $('g').addEventListener('change', function () { S.gcalc = true; spectrum(); });
+$('src').onchange = function () { setG(); spectrum(); }; $('ms').onchange = $('lab').onchange = draw; $('csv').onclick = csv; window.addEventListener('resize', draw);
+$('copy').onclick = function () { var b = this, t = text(); navigator.clipboard.writeText(t).then(function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy parameters'; }, 1500); }, function () { save('epr_parameters.json', t, 'application/json'); }); };
+/* ---- link to the main window ---- */
+function meta() {
+  var o = source(), q = rows(), used = o ? [o] : q.use.map(function (i) { return S.list[i]; }), p = params(), T = num('T', 298.15), m = { files: used.map(function (x) { return x.name; }) }, me = used.map(function (x) { return x.version + ', ' + x.method.replace(/^[#!]\s*/, ''); });
+  m.method = me.filter(function (x, i) { return me.indexOf(x) === i; }).join('; ');
+  if (!o) m.average = q.boltz ? 'Boltzmann, ' + q.bz.kind + ' at ' + T + ' K, weights ' + q.w.map(function (x) { return (100 * x).toFixed(1) + '%'; }).join(', ') : 'simple mean of ' + used.length + ' files' + (q.want ? ', because ' + q.bz.text : '');
+  m.nuclei = Object.keys(S.el).filter(function (k) { return S.el[k]; }).join(', ') + ' with |A| of at least ' + num('min', 0) + ' G, ' + p.n + (p.n === 1 ? ' group' : ' groups') + ($('equiv').checked ? ', all equivalent atoms averaged' : $('methyl').checked ? ', CH₃ and CF₃ groups averaged' : '') + ($('reg').value === 'pow' && o ? ', with tensors' : ', isotropic values');
+  var g = o ? o.g && o.g.iso : mean(q.use.map(function (i) { return S.list[i].g ? S.list[i].g.iso : null; }), q.w); m.gSource = !g ? 'not calculated, entered in the import window' : Math.abs(g - num('g', 0)) < 6e-6 ? 'calculated' : 'entered by hand, calculated ' + g.toFixed(5); return m;
+}
+if (window.opener) {
+  $('send').hidden = false; $('how').textContent = 'Import replaces the current simulation. Add keeps it, aligns all radicals together and fits their amounts.'; $('link').textContent = 'Connected to the visualEPR window';
+  $('addr').hidden = false; var have = function (n) { $('addr').disabled = !(n > 0) || n >= 8; $('addr').title = n > 0 ? 'Keeps the ' + n + (n > 1 ? ' radicals' : ' radical') + ' of the current simulation' : 'Import a first radical before you add another one'; $('link').textContent = 'Connected to visualEPR, current simulation: ' + (n || 'no') + (n === 1 ? ' radical' : ' radicals'); };
+  var go = function (mode) { if (!window.opener || window.opener.closed) { $('sent').textContent = 'The visualEPR window was closed. Copy the parameters instead.'; return; } $('sent').textContent = 'Importing …'; window.opener.postMessage({ type: 'visualEPR-import', mode: mode, v: params().v, meta: meta() }, '*'); };
+  $('send').onclick = function () { go('replace'); }; $('addr').onclick = function () { go('add'); }; window.addEventListener('focus', function () { window.opener && !window.opener.closed && window.opener.postMessage({ type: 'visualEPR-ready' }, '*'); });
+  window.addEventListener('message', function (e) {
+    if (e.source !== window.opener || !e.data) return;
+    if (e.data.type === 'visualEPR-init') { have(e.data.n); if (e.data.freqGHz > 0 && e.data.freqGHz !== Number($('f').value)) { $('f').value = e.data.freqGHz; if (S.list.length) spectrum(); } if (e.data.files && e.data.files.length) add(e.data.files); }
+    if (e.data.type === 'visualEPR-done') { $('sent').textContent = e.data.text; have(e.data.n); }
+  });
+  window.opener.postMessage({ type: 'visualEPR-ready' }, '*');
+}
+$('json').onclick = function () { save('epr_parameters.json', text(), 'application/json'); };
+</script></body></html>

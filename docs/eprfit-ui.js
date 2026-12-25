@@ -55,8 +55,15 @@ function afTraces() {                               // offer experimental traces
 }
 function afOptions() {
   var el = Array.prototype.filter.call(document.querySelectorAll('[name="af_el"]'), function (e) { return e.checked; }).map(function (e) { return e.value; });
-  return { elements: el, maxRadicals: afNum('maxrad') || 3, maxNuclei: afNum('maxnuc') || 4, maxEquiv: afNum('maxeq') || 12, regime: af('regime').value, modG: afNum('mod') || 0, baseline: afNum('base'), tolerance: (afNum('tol') || 0) / 100, threshold: afNum('thr'), gMin: afNum('gmin'), gMax: afNum('gmax') };
+  return { elements: el, maxRadicals: Math.min(5, afNum('maxrad') || 3), maxNuclei: afNum('maxnuc') || 4, maxEquiv: afNum('maxeq') || 12, regime: af('regime').value, modG: afNum('mod') || 0, baseline: afNum('base'), tolerance: (afNum('tol') || 0) / 100, threshold: afNum('thr'), gMin: afNum('gmin'), gMax: afNum('gmax') };
 }
+/* more than three radicals: warn about time and overfitting, and search more widely */
+function afCost() {
+  var n = afNum('maxrad'), b = af('cost'), narrow = afNum('maxnuc') <= 2 && afNum('maxeq') <= 3; b.style.display = n > 3 ? 'block' : 'none'; if (!(n > 3)) return;
+  b.innerHTML = '<p><b>Caution: up to ' + n + ' radicals.</b> The search takes about ' + (n === 4 ? '2 times' : '2 to 5 times') + ' longer, up to several minutes, and keeps all processor cores busy. Keep this tab open. <b>Stop</b> shows the best model so far.</p><p>More radicals almost always improve <i>R</i>², also when they do not exist. The search can also settle on a wrong combination. Use this only with chemical evidence for more than three species, compare with a limit of 3, and check that the residual looks like noise.</p>' +
+    (narrow ? '' : '<p>Limiting the nuclei makes the search faster and more reliable.</p><button type="button" class="button" onclick="afNarrow()">Use at most 2 nuclear groups, 3 equivalent nuclei</button>');
+}
+function afNarrow() { af('maxnuc').value = 2; af('maxeq').value = 3; afCost(); }
 function afData() {                                 // selected trace, restricted to the zoomed field window, on a uniform grid
   var t = graphDiv.data[Number(af('trace').value)]; if (!t) { alert('Load an experimental spectrum first.'); return null; }
   var X = Array.prototype.map.call(t.x, Number), Y = Array.prototype.map.call(t.y, Number), p = [], i; for (i = 0; i < X.length; i++) if (isFinite(X[i]) && isFinite(Y[i])) p.push([X[i], Y[i]]);
@@ -67,7 +74,7 @@ function afData() {                                 // selected trace, restricte
   for (i = 0; i < n; i++) { x[i] = x0 + i * dx; while (j < n - 2 && p[j + 1][0] < x[i]) j++; var w = (x[i] - p[j][0]) / ((p[j + 1][0] - p[j][0]) || 1); y[i] = p[j][1] + Math.max(0, Math.min(1, w)) * (p[j + 1][1] - p[j][1]); }
   return { x: x, y: y, freq: Number(af('freq').value) * 1e9, name: t.name };
 }
-function afBusy(on) { af('run').disabled = af('refine').disabled = on; af('stop').style.display = on ? 'inline-block' : 'none'; af('bar').parentNode.style.display = on ? 'block' : 'none'; }
+function afBusy(on) { clearInterval(autofit.clock); af('time').textContent = ''; if (on) { var t0 = Date.now(); autofit.clock = setInterval(function () { var s = Math.round((Date.now() - t0) / 1000); if (s > 4) af('time').textContent = 'Elapsed: ' + (s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + s % 60 + ' s'); }, 1000); } af('run').disabled = af('refine').disabled = on; af('stop').style.display = on ? 'inline-block' : 'none'; af('bar').parentNode.style.display = on ? 'block' : 'none'; }
 /* one worker leads the search, the others refine models for it; their results are combined in a fixed order */
 var afUrl = null;
 function afWorker() {
@@ -75,48 +82,70 @@ function afWorker() {
   return new Worker(afUrl);
 }
 function afKill() { (autofit.team || []).forEach(function (w) { w.terminate(); }); autofit.team = []; }
-function afRun(start) {
-  var d = afData(); if (!d) return; if (!(d.freq > 0)) { alert('Enter the microwave frequency.'); return; }
-  var o = afOptions(); if (!o.elements.length && !start) { alert('Select at least one element.'); return; }
+/* all models of one search stay in autofit.session; a model is refined on the full data when it is first shown and then kept */
+function afRun(start, pick) {
+  var S = pick === undefined ? null : autofit.session, d = S ? S.data : afData(); if (!d) return; if (!(d.freq > 0)) { alert('Enter the microwave frequency.'); return; }
+  var o = S ? S.opt : afOptions(); if (!S && o.maxRadicals > 3) { o.maxRounds = 20; if (o.maxRadicals > 4) o.beam = 6; } if (!o.elements.length && !start) { alert('Select at least one element.'); return; }
   afKill(); autofit.data = d; autofit.best = null; autofit.opt = o; afBusy(true); af('status').textContent = start ? 'refining ...' : 'starting ...'; af('bar').style.width = '0';
   var w = afWorker(), n = navigator.hardwareConcurrency || 2, ports = []; autofit.team = [w]; n = start ? 0 : n > 2 ? Math.min(n - 1, 12) : n;
   for (var i = 0; i < n; i++) { var c = new MessageChannel(), k = afWorker(); autofit.team.push(k); k.postMessage('help', [c.port2]); ports.push(c.port1); }
   w.onmessage = function (e) {
     var m = e.data; if (m.err) { afBusy(false); af('status').textContent = 'Fit failed: ' + m.err.split('\n')[0]; afKill(); return; }
-    if (m.res) { afKill(); afBusy(false); afShow(m.res); return; }
+    if (m.res) { afKill(); afBusy(false); afKeep(m.res, start ? 'Refined.' : 'Finished.', pick, !!start); return; }
     af('bar').style.width = Math.round(100 * m.p) + '%'; af('status').textContent = m.t; if (m.m) autofit.best = m.m;
   };
   w.postMessage({ x: d.x, y: d.y, freq: d.freq, opt: o, start: start || null }, ports);
 }
-function afStop() { afKill(); afBusy(false); if (autofit.best) { af('status').textContent = 'Stopped; showing the best model so far.'; afShow(EPRfit.refineOnly(autofit.data.x, autofit.data.y, autofit.data.freq, autofit.best, autofit.opt)); } else af('status').textContent = 'Stopped.'; }
+function afStop() { afKill(); afBusy(false); if (autofit.best) afKeep(EPRfit.refineOnly(autofit.data.x, autofit.data.y, autofit.data.freq, autofit.best, autofit.opt), 'Stopped; showing the best model so far.'); else { af('status').textContent = 'Stopped.'; if (autofit.session) { autofit.data = autofit.session.data; autofit.opt = autofit.session.opt; } } }
 function afRefineManual() {
   if (document.getElementById('simparam').children.length) eprsim();
   if (typeof r === 'undefined' || !r || !r.length) { alert('Set up a simulation in MANUAL INPUT or TEXT INPUT first.'); return; }
   afRun({ radicals: EPRfit.fromVisual(r).map(function (q) { return { g: q.g, w: q.w, nuclei: q.nuclei, kiv: q.kiv }; }) });
 }
 function fmtErr(v, e, d) { return v.toFixed(d) + (isFinite(e) ? ' ± ' + (e < Math.pow(10, -d) ? '<' + Math.pow(10, -d).toFixed(d) : e.toFixed(d)) : ''); }
-function afShow(res) {
-  autofit.result = res;
+function afKeep(res, msg, k, mine) {                 // store a fitted model in the list and show it
+  var S = autofit.session, d = autofit.data, same = S && S.data.name === d.name && S.data.freq === d.freq && S.data.x.length === d.x.length && S.data.x[0] === d.x[0] && S.data.x[d.x.length - 1] === d.x[d.x.length - 1];
+  if (k !== undefined) S.list[k].res = res;
+  else if (res.ranking) {
+    S = autofit.session = { data: d, opt: autofit.opt, ranking: res.ranking, list: res.ranking.filter(function (a, i) { return i < 10 || a.selected; }).map(function (a) { return { label: a.label, k: a.k, r2: a.r2, dBIC: a.dBIC, selected: a.selected, model: a.model, res: null }; }) };
+    k = Math.max(0, S.list.findIndex(function (v) { return v.selected; })); S.list[k].res = res;
+  } else {
+    if (!mine || !same) S = autofit.session = { data: d, opt: autofit.opt, ranking: null, list: [] };
+    S.list.push({ label: res.label, k: res.k, r2: res.r2, dBIC: null, mine: mine, res: res }); k = S.list.length - 1;
+  }
+  af('status').textContent = msg; afShow(k); showResult();
+}
+function afVariant(k) {                              // switch to another model of the list
+  var S = autofit.session; if (!S || !S.list.length) return; k = (k + S.list.length) % S.list.length;
+  if (!(graphDiv.data || []).some(function (t) { return t.name === S.data.name; })) { alert('These models belong to the spectrum “' + S.data.name + '”, which is no longer shown. Load it again or start a new search.'); return; }
+  if (S.list[k].res) { if (af('stop').style.display !== 'none') { afKill(); afBusy(false); } autofit.data = S.data; autofit.opt = S.opt; af('status').textContent = 'Showing model ' + (k + 1) + ' of ' + S.list.length + '.'; afShow(k); } else afRun(S.list[k].model, k);
+}
+function afShow(cur) {
+  var S = autofit.session, res = S.list[cur].res; S.current = cur; autofit.result = res;
   // plot: fit, residual, single species
   var B = Array.from(res.x), mk = function (y, name, vis, col) { return { line: { color: col, width: 1.6 }, x: B, y: Array.from(y), text: B.map(function (b) { return (6.626069e-34 * autofit.data.freq / (b * 9.274010e-28)).toPrecision(7); }), mode: 'lines', type: 'scatter', name: name, visible: vis }; };
   var span = Math.max.apply(null, res.fit) - Math.min.apply(null, res.fit), low = Math.min.apply(null, autofit.data.y), tr = [mk(res.fit, 'simulation autofit', true, '#d55e00'), mk(res.residual.map(function (v) { return v + low - 0.12 * span; }), 'residual (shifted)', true, '#8a96a3')];
   if (res.components.length > 1) res.components.forEach(function (c, k) { tr.push(mk(c, 'autofit radical ' + (k + 1), 'legendonly')); });
+  // the other models that were already fitted stay in the legend; what the user switched on or off is remembered
+  S.list.forEach(function (v, k) { if (v.res && k !== cur) tr.push(mk(v.res.fit, 'autofit model ' + (k + 1) + ': ' + v.label, 'legendonly', ['#7a4fa3', '#2a7f62', '#b8860b', '#c2185b', '#00838f'][k % 5])); });
+  graphDiv.data.forEach(function (o) { tr.forEach(function (n) { if (n.name === o.name && /^autofit model|^residual/.test(n.name)) n.visible = o.visible; }); });
   swapTraces(/^(simulation|autofit|residual)/, tr);
   // tables
   var row = function (a, b) { return '<dt>' + a + '</dt><dd>' + b + '</dd>'; }, t = '<p class="sum"><b>' + res.radicals.length + (res.radicals.length > 1 ? ' radicals' : ' radical') + '</b>, R² = ' + res.r2.toFixed(5) + ', misfit ' + (100 * res.nrmsd).toFixed(2) + ' % of the spectrum height';
   if (res.ms) t += '<br><small>' + (res.ms / 1000).toFixed(res.ms < 9950 ? 1 : 0) + ' s, ' + res.fits + ' fits</small>'; t += '</p>';
   if (res.warning) t += '<p class="msg bad">' + res.warning + '</p>';
+  if (res.radicals.length > 3) t += '<div class="caution">This model has ' + res.radicals.length + ' radicals. Check that every one of them makes chemical sense, that the residual looks like noise, and how a search limited to 3 compares. Extra radicals can compensate for a wrong line shape or baseline.</div>';
+  if (S.list.length > 1) {
+    t += '<div class="spec"><h3><span>Models</span><span>' + (cur + 1) + ' of ' + S.list.length + '</span></h3><div class="btns"><button class="button" onclick="afVariant(' + (cur - 1) + ')">Previous</button><button class="button" onclick="afVariant(' + (cur + 1) + ')">Next</button></div><table><thead><tr><th>Model</th><th>Par.</th><th>R²</th><th>ΔBIC</th></tr></thead><tbody>';
+    S.list.forEach(function (a, k) { t += '<tr' + (k === cur ? ' class="sel" aria-current="true"' : '') + ' onclick="afVariant(' + k + ')"><td>' + (k + 1) + '. ' + a.label + (a.selected ? ' <small>(automatic choice)</small>' : a.mine ? ' <small>(your model)</small>' : '') + '</td><td>' + (a.k || '') + '</td><td>' + a.r2.toFixed(4) + '</td><td>' + (a.dBIC === null ? '–' : a.dBIC.toFixed(1)) + '</td></tr>'; });
+    t += '</tbody></table><small>Click a model to show it; the list stays, and models already shown remain in the plot legend. With ΔBIC below 10 a model cannot be excluded.<br>| separates radicals; * m-dependent width (partly averaged anisotropy); C = carbon at natural <sup>13</sup>C abundance</small></div>';
+  }
   res.radicals.forEach(function (q, k) {
     t += '<div class="spec"><h3><span>Radical ' + (k + 1) + '</span><span>' + q.amount.toFixed(1) + ' %</span></h3><dl>' + row('g' + (q.g.length > 1 ? (q.g.length === 2 ? ' (⊥, ∥)' : ' (x, y, z)') : ''), q.g.map(function (g, i) { return fmtErr(g, q.gErr[i], 5); }).join('<br>')) + row('width', fmtErr(q.w, q.wErr, 3) + ' G') + row('Lorentzian', q.lor.toFixed(0) + ' %');
     q.nuclei.forEach(function (n) { t += row('a (' + (n.n > 1 ? n.n + ' ' : '') + (n.el || 'I=' + n.I) + ')', n.A.map(function (a, i) { return fmtErr(a, n.err[i], 3); }).join('<br>') + ' G'); });
     if (q.kiv) t += row('B', fmtErr(q.kiv.B, q.kiv.BErr, 3) + ' G') + row('C', fmtErr(q.kiv.C, q.kiv.CErr, 3) + ' G'); t += '</dl></div>';
   });
-  if (res.ranking) {
-    t += '<div class="spec"><h3>Alternatives</h3><small>Click a model to load it. With ΔBIC below 10 it cannot be excluded.</small><table><thead><tr><th>Model</th><th>Par.</th><th>R²</th><th>ΔBIC</th></tr></thead><tbody>';
-    res.ranking.slice(0, 10).forEach(function (a, k) { t += '<tr' + (a.selected ? ' class="sel"' : '') + ' onclick="afRun(autofit.ranking[' + k + '].model)"><td>' + a.label + '</td><td>' + a.k + '</td><td>' + a.r2.toFixed(4) + '</td><td>' + a.dBIC.toFixed(1) + '</td></tr>'; });
-    t += '</tbody></table><small>| separates radicals; * m-dependent width (partly averaged anisotropy); C = carbon at natural <sup>13</sup>C abundance</small></div>'; autofit.ranking = res.ranking;
-  }
-  af('result').innerHTML = t; af('after').style.display = 'block'; if (res.ranking) af('status').textContent = 'Finished.'; else if (!/^Stopped/.test(af('status').textContent)) af('status').textContent = 'Refined.'; showResult();
+  af('result').innerHTML = t; af('after').style.display = 'block';
 }
 function afToManual() {
   var res = autofit.result; if (!res) return; var list = EPRfit.toVisual(res), amp = 0, i; for (i = 0; i < res.fit.length; i++) amp = Math.max(amp, Math.abs(res.fit[i] - res.baseline[i]));
@@ -124,8 +153,8 @@ function afToManual() {
   simMode('maneprinput'); fillManual(list); openTab(3); eprsim();
 }
 function afReport() {
-  var q = autofit.result; if (!q) return; var d = autofit.data;
-  download(document.getElementById('filename').value + '_autofit.json', JSON.stringify({ program: 'visualEPR / eprfit ' + EPRfit.version, spectrum: d.name, frequencyGHz: d.freq / 1e9, fieldRangeG: [d.x[0], d.x[d.x.length - 1]], settings: autofit.opt, R2: q.r2, misfitPercent: 100 * q.nrmsd, radicals: q.radicals, textInput: EPRfit.toVisual(q), alternatives: (q.ranking || []).map(function (a) { return { model: a.label, parameters: a.k, R2: a.r2, dBIC: a.dBIC, selected: a.selected }; }) }, null, 1));
+  var q = autofit.result; if (!q) return; var d = autofit.data, S = autofit.session;
+  download(document.getElementById('filename').value + '_autofit.json', JSON.stringify({ program: 'visualEPR / eprfit ' + EPRfit.version, spectrum: d.name, frequencyGHz: d.freq / 1e9, fieldRangeG: [d.x[0], d.x[d.x.length - 1]], settings: autofit.opt, R2: q.r2, misfitPercent: 100 * q.nrmsd, shownModel: S.list[S.current].label, radicals: q.radicals, textInput: EPRfit.toVisual(q), otherFittedModels: S.list.filter(function (v, k) { return v.res && k !== S.current; }).map(function (v) { return { model: v.label, R2: v.res.r2, misfitPercent: 100 * v.res.nrmsd, radicals: v.res.radicals }; }), alternatives: (S.ranking || []).map(function (a) { return { model: a.label, parameters: a.k, R2: a.r2, dBIC: a.dBIC, selected: a.selected }; }) }, null, 1));
 }
 
 
@@ -278,8 +307,8 @@ function loadExample(k) {
   var e = window.EPR_EXAMPLES && EPR_EXAMPLES[k]; if (!e) return; autofit.modPending = e.modG;
   if (graphDiv.data) Plotly.purge(graphDiv); annotations.length = 0; autofit.example = k;
   reportData(e.y.map(function (_, i) { return +(e.x0 + i * e.dx).toFixed(4); }), [e.y.slice()], e.freqGHz * 1e9, [e.name], [0]);
-  document.querySelectorAll('[name="af_el"]').forEach(function (b) { b.checked = e.elements.indexOf(b.value) >= 0; }); af('regime').value = e.regime; af('maxrad').value = e.maxRadicals; af('maxnuc').value = e.maxNuclei || 4; af('maxeq').value = e.maxEquiv || 12; af('tol').value = e.tolerance || 0.5; af('zoom').checked = false;
-  openTab(4); af('status').textContent = 'Example loaded with suitable settings. Click “Find simplest model”.'; af('result').innerHTML = ''; af('after').style.display = 'none'; document.getElementById('anisoPanel').style.display = 'none';
+  document.querySelectorAll('[name="af_el"]').forEach(function (b) { b.checked = e.elements.indexOf(b.value) >= 0; }); af('regime').value = e.regime; af('maxrad').value = e.maxRadicals; af('maxnuc').value = e.maxNuclei || 4; af('maxeq').value = e.maxEquiv || 12; af('tol').value = e.tolerance || 0.5; af('zoom').checked = false; afCost();
+  openTab(4); af('status').textContent = 'Example loaded with suitable settings. Click “Find simplest model”.'; af('result').innerHTML = ''; autofit.session = autofit.result = null; af('after').style.display = 'none'; document.getElementById('anisoPanel').style.display = 'none';
 }
 function helpAnisotropy() {
   var b = document.getElementById('anisoPanel'); b.style.display = 'block'; b.innerHTML = '<h3>Anisotropy: what the parameters mean</h3>' + anHelpText + '<p><button class="button" onclick="document.getElementById(\'anisoPanel\').style.display=\'none\'">Close</button></p>'; b.scrollIntoView({ behavior: 'smooth', block: 'start' }); if (panelWin) window.focus();
@@ -301,11 +330,12 @@ var fileQueue = [], fileBusy = null, filePending = [];
 function fileMsg(t, bad) { ['startMsg', 'loadMsg'].forEach(function (i) { var e = document.getElementById(i); e.textContent = t || ''; if (i === 'loadMsg') e.classList.toggle('bad', !!bad); }); }
 function putFile(id, f) { var e = document.getElementById(id); if (!f) { e.value = ''; return; } var d = new DataTransfer(); d.items.add(f); e.files = d.files; }
 function openFiles(list) {
-  var F = filePending.concat(Array.from(list || [])), sets = {}, jobs = [], bad = [], miss = []; filePending = [];
+  var F = filePending.concat(Array.from(list || [])), sets = {}, jobs = [], bad = [], miss = [], calc = []; filePending = [];
   F.forEach(function (f) {
     var m = /^(.*?)(?:\.([^.]{1,5}))?$/.exec(f.name), b = m[1], e = (m[2] || '').toLowerCase(), S = sets[b] = sets[b] || {};
     if (/^(dsc|dta|ygf|par|spc)$/.test(e)) S[e] = f;
     else if (/^(ascii|txt|asc|dat)$/.test(e)) jobs.push([[['inputfile2', f]], 'readfile2']);
+    else if (/^(out|log)$/.test(e)) calc.push(f);                    // ORCA or Gaussian output
     else if (e === 'csv') jobs.push([[['inputfileCSV', f]], 'readfileCSV']);
     else if (/^(jdx|dx|jcamp)$/.test(e)) jobs.push([[['inputfileJCAMP', f]], 'readfileJCAMP']);
     else if (e === 'xml') jobs.push([[['inputfileMTXML', f]], 'readfileMTXML']);
@@ -319,6 +349,7 @@ function openFiles(list) {
     if (S.par && S.spc) jobs.push([[['inputfilePAR', S.par], ['inputfileSPC', S.spc]], 'readfilePAR']);
     else if (S.par || S.spc) { filePending.push(S.par || S.spc); miss.push(b + (S.par ? '.SPC' : '.PAR')); }
   });
+  if (calc.length) qcOpen(calc);
   fileQueue = fileQueue.concat(jobs);
   fileMsg((miss.length ? 'Now add ' + miss.join(', ') + '. ' : '') + (bad.length ? 'Format not recognized: ' + bad.join(', ') + '. Choose the format yourself under Load.' : ''), true);
   if (!fileBusy) nextFile();
