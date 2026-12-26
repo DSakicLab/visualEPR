@@ -1,0 +1,9 @@
+// U: six unresolved protons per radical; W: second radical with 2-10 % of the total; M: overmodulation not declared to the fit. S/N 200, 20 spectra each
+const fs=require('fs'),E=require('../docs/eprfit.js');
+function gen(s,id,count){let st=(445566+id*7919)>>>0;const u=()=>(st=(Math.imul(1664525,st)+1013904223)>>>0,(st+.5)/2**32),R=(a,b)=>a+(b-a)*u(),G=()=>Math.sqrt(-2*Math.log(u()))*Math.cos(2*Math.PI*u());
+for(let i=0;i<20;i++)u();const x=Array.from({length:1024},(_,j)=>3479+66*j/1023),comps=[],cp=[];
+for(let i=0;i<count;i++){let an;do{an=R(7.5,17);}while(cp.some(t=>Math.abs(t-an)<=1));cp.push(an);const w=R(.4,1),nu=[{el:'N',n:1,A:[an]}],g=Math.floor(u()*3);for(let j=0;j<g;j++)nu.push({el:'H',n:1+Math.floor(u()*2),A:[R(Math.max(1,1.2*w),14)]});comps.push({g:[R(2.005,2.007)],w,lor:R(20,100),amount:R(25,100),nuclei:nu});}
+let extra={},sim=comps,modG=0;if(s==='U'){extra.aH=comps.map(c=>R(.1,.3)*c.w);sim=comps.map((c,i)=>({...c,nuclei:c.nuclei.concat([{el:'H',n:6,A:[extra.aH[i]]}])}));}
+if(s==='W'){const f=R(.02,.10);extra.weak=f;comps[0].amount=1-f;comps[1].amount=f;}if(s==='M'){extra.mod=modG=R(.5,1.2)*Math.min(...comps.map(c=>c.w));}
+const c=E.simulate(x,9.86e9,sim,{modG}),sd=(Math.max(...c)-Math.min(...c))/400;return {s,id,snr:200,nT:count,extra,x,y:Array.from(c,v=>v+sd*G()),freq:9.86e9,truth:comps.map(r=>({g:r.g,w:r.w,nuclei:r.nuclei,kiv:null})),opt:{regime:'solution',elements:['H','N'],modG:0}};}
+const D=[];let id=0;for(const s of ['U','W','M'])for(let m=0;m<20;m++)D.push(gen(s,++id,s==='W'?2:1+m%3));fs.writeFileSync(__dirname+'/series_VI.json',JSON.stringify(D));console.log(D.length);

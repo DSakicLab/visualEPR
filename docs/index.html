@@ -139,7 +139,7 @@ dialog.tut { width: calc(100vw - 32px); max-width: none; height: calc(100vh - 32
   <div class="btns qcBox"><button class="button" onclick="qcOpen()">Import ORCA / Gaussian</button></div>
   <div class="grid2" style="margin-top:14px"><label class="field full"><span>Frequency for text files, CSV and JCAMP-DX / GHz (set before loading)</span><input type="number" id="freqGHz" name="freqGHz" value="9.867769" step="0.001"></label></div><input type="hidden" id="freq" name="freq">
   <details><summary>Choose the format yourself</summary>
-    <details class="fmt"><summary>Text (.ASCII, .txt)</summary><div><p class="hint">Columns: index, field (G), intensity, separated by spaces or tabs. The first two rows are the description.</p><input type="file" accept=".ASCII,.ascii,.txt" id="inputfile2"><button class="button" onclick="readfile2()">Load files</button></div></details>
+    <details class="fmt"><summary>Text (.ASCII, .txt)</summary><div><p class="hint">Columns: index, field (G), intensity, separated by spaces or tabs. The first two rows are the description. Files with only two columns, field and intensity, also work, with or without description rows.</p><input type="file" accept=".ASCII,.ascii,.txt" id="inputfile2"><button class="button" onclick="readfile2()">Load files</button></div></details>
     <details class="fmt"><summary>CSV</summary><div><p class="hint">Columns: field (G), g factor, intensity of spectrum 1, 2, … The first row holds frequency (GHz) and source, the second row the names.</p><input type="file" accept=".csv" id="inputfileCSV"><button class="button" onclick="readfileCSV()">Load files</button></div></details>
     <details class="fmt"><summary>JCAMP-DX (.jdx, .dx)</summary><div><input type="file" accept=".jdx,.JDX,.dx,.DX" id="inputfileJCAMP"><button class="button" onclick="readfileJCAMP()">Load files</button></div></details>
     <details class="fmt"><summary>Bruker BES<sup>3</sup>T (.DSC, .DTA, .YGF)</summary><div><label class="field"><span>.DSC</span><input type="file" accept=".dsc,.DSC" id="inputfileDSC"></label><label class="field"><span>.DTA</span><input type="file" accept=".dta,.DTA" id="inputfileDTA"></label><label class="field"><span>.YGF (2D data only)</span><input type="file" accept=".ygf,.YGF" id="inputfileYGF"></label><button class="button" id="read_DSC_DTA" onclick="readfileDSC()">Load files</button></div></details>
@@ -210,6 +210,7 @@ dialog.tut { width: calc(100vw - 32px); max-width: none; height: calc(100vh - 32
     <label class="field"><span>Radicals, at most</span><select id="af_maxrad" onchange="afCost()"><option>1</option><option>2</option><option selected>3</option><option value="4">4 (slow)</option><option value="5">5 (very slow)</option></select></label></div>
   <div id="af_cost" class="caution" role="status" style="display:none"></div>
   <label class="check"><input type="checkbox" id="af_zoom"> Fit only the zoomed field range</label>
+  <label class="check" title="A small error of the detection phase mixes some dispersion into the spectrum. Without this option it can be mistaken for another radical."><input type="checkbox" id="af_phase" checked> Allow a phase error</label>
   <details><summary>Search settings</summary><div class="grid2">
     <label class="field"><span>Nuclear groups per radical, at most</span><input type="number" onchange="afCost()" id="af_maxnuc" value="4" min="0" max="6"></label>
     <label class="field"><span>Equivalent nuclei, at most</span><input type="number" onchange="afCost()" id="af_maxeq" value="12" min="1" max="18"></label>
@@ -1924,7 +1925,7 @@ function readfile2(){
   document.getElementById("freq").value=freq;
   let fileReader = new FileReader();
   fileReader.onload = function () {
-    let texts1 = (fileReader.result);
+    let texts1 = threeColumns(fileReader.result);
     viz_spectra(texts1,document.querySelector('#inputfile2').files[0].name,freq);
     }
   fileReader.readAsText(document.querySelector('#inputfile2').files[0]);

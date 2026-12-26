@@ -177,13 +177,14 @@ Problem.prototype.B0 = function (g) { return H * this.freq / (g * MU); };
 Problem.prototype.gOf = function (B) { return H * this.freq / (B * MU); };
 /* specs: list of {re, im}; returns real signals (derivative spectra). Two signals share one FFT. */
 Problem.prototype.toField = function (specs) {
-  var M = this.M, K = this.K, N = this.N, out = [], re = new Float64Array(M), im = new Float64Array(M), gen = this.gen;
+  var M = this.M, K = this.K, N = this.N, out = [], re = new Float64Array(M), im = new Float64Array(M), gen = this.gen, cp = Math.cos(this.phase || 0), sp = Math.sin(this.phase || 0), u;
   for (var s = 0; s < specs.length; s += 2) {
     var A = specs[s], B = specs[s + 1];
     re.fill(0); im.fill(0);
     for (var k = 0; k < K; k++) {                    // multiply by i*w (field derivative) and lock-in response
       var ar = -A.im[k] * gen[k], ai = A.re[k] * gen[k], br = 0, bi = 0;
       if (B) { br = -B.im[k] * gen[k]; bi = B.re[k] * gen[k]; }
+      if (sp && k) { u = ar * cp - ai * sp; ai = ar * sp + ai * cp; ar = u; u = br * cp - bi * sp; bi = br * sp + bi * cp; br = u; }   // admixture of dispersion: every Fourier component turns by the same phase
       re[k] += ar - bi; im[k] += ai + br;
       if (k > 0 && k < K - 1) { re[M - k] += ar + bi; im[M - k] += -ai + br; }
     }
@@ -207,10 +208,11 @@ function descriptors(model) {
     r.nuclei.forEach(function (n, j) { n.A.forEach(function (_, c) { d.push({ r: i, k: 'A', j: j, c: c }); }); });
     if (r.kiv) { d.push({ r: i, k: 'B' }); d.push({ r: i, k: 'C' }); }
   });
+  if (model.phase !== undefined) d.push({ r: -1, k: 'phase' });
   return d;
 }
-function getP(model, d) { var r = model.radicals[d.r]; return d.k === 'g' ? r.g[d.c] : d.k === 'w' ? r.w : d.k === 'A' ? r.nuclei[d.j].A[d.c] : r.kiv[d.k]; }
-function setP(model, d, v) { var r = model.radicals[d.r]; if (d.k === 'g') r.g[d.c] = v; else if (d.k === 'w') r.w = v; else if (d.k === 'A') r.nuclei[d.j].A[d.c] = v; else r.kiv[d.k] = v; }
+function getP(model, d) { if (d.r < 0) return model.phase; var r = model.radicals[d.r]; return d.k === 'g' ? r.g[d.c] : d.k === 'w' ? r.w : d.k === 'A' ? r.nuclei[d.j].A[d.c] : r.kiv[d.k]; }
+function setP(model, d, v) { if (d.r < 0) { model.phase = v; return; } var r = model.radicals[d.r]; if (d.k === 'g') r.g[d.c] = v; else if (d.k === 'w') r.w = v; else if (d.k === 'A') r.nuclei[d.j].A[d.c] = v; else r.kiv[d.k] = v; }
 
 /* factor of one isotropic nuclear group and its derivative d/da, in Fourier space */
 Problem.prototype.groupFactor = function (nuc, B0) {
@@ -370,7 +372,7 @@ Problem.prototype.powder = function (r) {
 
 /* evaluate a model: linear least squares for amounts, line-shape mix and baseline */
 Problem.prototype.evaluate = function (model, wantJ, shape) {
-  this.nfev++;
+  this.nfev++; var phase = this.phase = model.phase || 0;
   var P = this, N = P.N, R = model.radicals.map(function (r) { return P.radical(r); }), specs = [], i;
   shape = shape || 'mix';
   R.forEach(function (r) { if (shape !== 'G') specs.push(r.L); if (shape !== 'L') specs.push(r.G); });
@@ -384,7 +386,8 @@ Problem.prototype.evaluate = function (model, wantJ, shape) {
     out.amp.push(cL + cG); out.lor.push(cL + cG > 0 ? cL / (cL + cG) : 1);
   });
   out.jac = function () {
-  if (out.J) return out; var ds = []; R.forEach(function (r, q) { r.deriv(out.amp[q] * out.lor[q], out.amp[q] * (1 - out.lor[q])).forEach(function (d) { ds.push(d); }); });
+  if (out.J) return out; P.phase = phase; var ds = []; R.forEach(function (r, q) { r.deriv(out.amp[q] * out.lor[q], out.amp[q] * (1 - out.lor[q])).forEach(function (d) { ds.push(d); }); });
+  if (model.phase !== undefined) { var K = P.K, a = { re: new Float64Array(K), im: new Float64Array(K) }; R.forEach(function (r, q) { [[r.L, out.amp[q] * out.lor[q]], [r.G, out.amp[q] * (1 - out.lor[q])]].forEach(function (z) { if (z[1]) for (var k = 0; k < K; k++) { a.re[k] -= z[1] * z[0].im[k]; a.im[k] += z[1] * z[0].re[k]; } }); }); ds.push(a); }
   var J = P.toField(ds); out.Jraw = J.map(function (j) { return j; });
   // variable projection (Kaufman): remove what the linear parameters can absorb
   var Q = []; sol.used.forEach(function (u) { var v = Float64Array.from(cols[u]), n0 = Math.sqrt(dot(v, v, N)); for (var rep = 0; rep < 2; rep++) Q.forEach(function (q) { var d = dot(v, q, N); for (var i = 0; i < N; i++) v[i] -= d * q[i]; }); var n = Math.sqrt(dot(v, v, N)); if (n > 1e-9 * n0) { for (var i = 0; i < N; i++) v[i] /= n; Q.push(v); } });
@@ -396,7 +399,8 @@ Problem.prototype.evaluate = function (model, wantJ, shape) {
 
 /* parameter limits */
 Problem.prototype.clampModel = function (m, lim) {
-  var P = this, span = P.N * P.dx, wmin = lim && lim.wMin || Math.max(1.2 * P.dx, 0.02), wmax = lim && lim.wMax || span / 4, gLo = Math.max(P.gOf(P.x0 + span), lim && lim.gMin || 0), gHi = Math.min(P.gOf(P.x0), lim && lim.gMax || 99);
+  var P = this, span = P.N * P.dx, wmin = lim && lim.wMin || Math.max(1.2 * P.dx, 0.02), wmax = lim && lim.wMax || span / 4, pm = lim && lim.phaseMax || Math.PI / 6, gLo = Math.max(P.gOf(P.x0 + span), lim && lim.gMin || 0), gHi = Math.min(P.gOf(P.x0), lim && lim.gMax || 99);
+  if (m.phase !== undefined) m.phase = Math.max(-pm, Math.min(pm, m.phase));
   m.radicals.forEach(function (r) {
     r.w = Math.min(wmax, Math.max(wmin, r.w));
     r.g = r.g.map(function (g) { return Math.min(gHi, Math.max(gLo, g)); });
@@ -448,6 +452,7 @@ function corrLength(res) {                         // integrated autocorrelation
 }
 function countParams(model, shape) {               // continuous parameters + one per integer choice "n equivalent nuclei"
   var k = 0; model.radicals.forEach(function (r) { k += 1 + (shape === 'L' || shape === 'G' ? 0 : 1) + r.g.length + 1; r.nuclei.forEach(function (n) { k += n.A.length + (n.n > 1 ? 1 : 0); }); if (r.kiv) k += 2; });
+  if (model.phase !== undefined) k++;
   return k;
 }
 function nAtoms(model) { return model.radicals.reduce(function (s, r) { return s + r.nuclei.reduce(function (t, n) { return t + n.n; }, 0); }, 0); }
@@ -459,10 +464,14 @@ function label(model) {
   return model.radicals.map(function (r) {
     var s = r.nuclei.slice().sort(function (a, b) { return Math.max.apply(0, b.A) - Math.max.apply(0, a.A); }).map(function (n) { return (n.n > 1 ? n.n : '') + (n.el || 'I=' + n.I) + (n.A.length === 2 ? '(ax)' : n.A.length === 3 ? '(rh)' : ''); }).join('+') || 'singlet';
     return s + (r.kiv ? '*' : '') + (r.g.length === 2 ? ' g-ax' : r.g.length === 3 ? ' g-rh' : '');
-  }).sort().join(' | ');
+  }).sort().join(' | ') + (model.phase === undefined ? '' : ', phase');
 }
 
 /* decimate for the search (block average) while keeping >= 5 points per narrowest expected line */
+/* random noise per point, from what a cubic through neighbouring points cannot describe (robust) */
+function noiseOf(y) { var d = []; for (var i = 4; i < y.length; i++) d.push(Math.abs(y[i] - 4 * y[i - 1] + 6 * y[i - 2] - 4 * y[i - 3] + y[i - 4])); d.sort(function (a, b) { return a - b; }); var c = 1.4826 * d[d.length >> 1] * 3.2, q = 0, n = 0; d.forEach(function (v) { if (v <= c) { q += v * v; n++; } }); return Math.sqrt(q / n / 70) * 1.005; }
+/* 1 for a residual without structure, larger when neighbouring points deviate together over a width of m points */
+function structure(res, m) { var N = res.length, a = 0, b = 0, c = 0, s = 0, i; for (i = 0; i < N; i++) { a += res[i] * res[i]; s += res[i]; if (i >= m) s -= res[i - m]; if (i >= m - 1) { b += s * s; c++; } } return b / c / m / (a / N); }
 function decimate(x, y, maxN, minW) {
   var q = 1, dx = (x[x.length - 1] - x[0]) / (x.length - 1);
   while (x.length / (q + 1) >= maxN * 0.75 && (q + 1) * dx < minW / 3) q++;
@@ -489,7 +498,8 @@ function estimateWidth(x, y) {
 Problem.prototype.dataSpectrum = function (y) {
   var re = new Float64Array(this.M), im = new Float64Array(this.M), N = this.N, i;
   var s = linSolve(this.base, y, N, 0); for (i = 0; i < N; i++) { re[i] = y[i]; for (var b = 0; b < this.base.length; b++) re[i] -= s.c[b] * this.base[b][i]; }
-  this.fft.forward(re, im); return { re: re, im: im };
+  this.fft.forward(re, im); if (this.phase) { var c = Math.cos(this.phase), q = Math.sin(this.phase), M = this.M; for (i = 1; i < M; i++) { var z = i < M / 2 ? q : -q, u = re[i] * c + im[i] * z; im[i] = im[i] * c - re[i] * z; re[i] = u; } }
+  return { re: re, im: im };
 };
 /* best position of a template (list of nuclei, width) against a data spectrum; positions for all shifts from one FFT */
 /* coordinate polish of a coarse template with the narrow line width */
@@ -530,7 +540,8 @@ function topPeaks(list, n, sep) {                   // list of {a, gain}; local 
  *      modG, baseline, threshold (evidence needed for one more ingredient, in BIC units), onProgress(fraction, text, best)
  */
 function makeSearch(x, y, freqHz, opt) {
-  opt = Object.assign({ elements: ['H', 'N', 'C'], maxRadicals: 3, maxNuclei: 4, maxEquiv: 12, threshold: 10, tolerance: 0.005, minAmount: 0.01, gMin: 2.000, gMax: 2.015, beam: 3, regime: 'solution', baseline: 1, modG: 0, maxPoints: 1024 }, opt || {});
+  opt = Object.assign({ elements: ['H', 'N', 'C'], maxRadicals: 3, maxNuclei: 4, maxEquiv: 12, threshold: 10, tolerance: 0.005, minAmount: 0.01, gMin: 2.000, gMax: 2.015, beam: 3, restarts: 3, phase: true, regime: 'solution', baseline: 1, modG: 0, maxPoints: 1024 }, opt || {});
+  var cap = opt.maxRadicals;   // limit on the number of radicals in the current stage
   var t0 = Date.now(), ym = 0, i; for (i = 0; i < y.length; i++) ym = Math.max(ym, Math.abs(y[i])); ym = ym || 1;
   var ys = Array.prototype.map.call(y, function (v) { return v / ym; });
   var we = estimateWidth(x, ys), pw = opt.regime === 'powder' || opt.regime === 'auto', dec = decimate(x, ys, pw ? Math.min(512, opt.maxPoints) : opt.maxPoints, we.min);
@@ -560,7 +571,7 @@ function makeSearch(x, y, freqHz, opt) {
   function maxA(el) { return Math.min(lim.aMax, el === 'H' ? 40 : el === 'C' ? 60 : lim.aMax); }
 
   /* structures proposed for a (residual) spectrum */
-  function propose(yv, w0, n) {
+  function propose(yv, w0, n, must) {
     var Y = P.dataSpectrum(yv), cache = {}, step = Math.max(w0 / 2.5, span / 400), st2 = Math.max(step, span / 160), wc = Math.max(w0, 1.6 * st2), els = spins.filter(function (e) { return e !== 'C'; });
     function mk(tag, nuc, w, c) { var m = P.match(Y, nuc, w, c); return { tag: tag, a: nuc.map(function (q) { return q.A[0]; }), gain: m.gain, B: m.B, w: w, nuc: nuc }; }
     function extend(src, amax) { var l = []; src.forEach(function (s) { els.forEach(function (el) { [1, 2].forEach(function (ne) { if (ne > opt.maxEquiv) return; for (var a = 0.8 * w0; a <= Math.min(amax, maxA(el)); a += step) l.push(mk(s.tag + el + ne, s.nuc.concat([{ el: el, n: ne, A: [a] }]), w0, cache)); }); }); }); return l; }
@@ -573,13 +584,17 @@ function makeSearch(x, y, freqHz, opt) {
     // third group: from the narrow and from the still broad versions of the pairs
     var l3 = opt.maxNuclei > 2 ? topPeaks(extend(pol.slice().sort(function (a, b) { return b.gain - a.gain; }).slice(0, 12).concat(l2.slice(0, 8)), 12), 12, 2 * step).map(function (g) { return P.polish(Y, g, w0, cache); }) : [];
     function top(l, k) { return l.sort(function (a, b) { return b.gain - a.gain; }).slice(0, k); }
+    if (must) { var has = function (s) { return s.nuc.some(function (q) { return q.el === must; }); }; L0 = []; l1 = l1.filter(has); pol = pol.filter(has); l3 = l3.filter(has); }
     return top(L0, 1).concat(top(l1, Math.ceil(n * 0.25)), top(pol, Math.ceil(n * 0.4)), top(l3, Math.ceil(n * 0.35)));
   }
   function toRad(s) { return { g: [P.gOf(s.B)], w: s.w, nuclei: clone(s.nuc), kiv: null }; }
 
   
   function moves(f) {
+    P.phase = f.model.phase || 0;
     var out = [], m = f.model, t;
+    if (opt.phase && m.phase === undefined) { t = clone(m); t.phase = 0; out.push([t, 'phase', 'up']); }
+    if (m.phase !== undefined && opt.phase !== 'always') { t = clone(m); delete t.phase; out.push([t, 'no phase', 'down']); }
     m.radicals.forEach(function (r, q) {
       // residual seen by radical q alone
       var yq = new Float64Array(P.N), own = q * 2; for (var i = 0; i < P.N; i++) yq[i] = f.ev.res[i] + f.ev.c[own] * f.ev.cols[own][i] + f.ev.c[own + 1] * f.ev.cols[own + 1][i];
@@ -602,6 +617,13 @@ function makeSearch(x, y, freqHz, opt) {
       r.nuclei.forEach(function (n, j) {
         if (n.n < opt.maxEquiv && n.A.length === 1) { t = clone(m); t.radicals[q].nuclei[j].n++; out.push([t, 'equivalent +1', 'side']); }
         if (n.n + 1 < opt.maxEquiv && n.A.length === 1 && n.A[0] < 3 * r.w) { t = clone(m); t.radicals[q].nuclei[j].n += 2; out.push([t, 'equivalent +2', 'side']); }
+        // one group taken for another: n equivalent nuclei may be two different groups, and a small 'nitrogen' (1:1:1) two protons
+        var split = function (parts) { if (r.nuclei.length - 1 + parts.length > opt.maxNuclei || (r.kiv && r.kiv.q === j)) return; t = clone(m); var R = t.radicals[q]; R.nuclei.splice.apply(R.nuclei, [j, 1].concat(parts.map(function (p) { return { el: p[0], n: p[1], A: [p[2]] }; }))); if (R.kiv && R.kiv.q > j) R.kiv.q += parts.length - 1; out.push([t, 'split group', 'side']); };
+        if (n.A.length === 1 && n.el !== 'C') { var a1 = n.A[0], k2 = n.n >> 1, dl = Math.min(0.35 * a1, Math.max(0.5 * r.w, 0.12 * a1)), hasH = spins.indexOf('H') >= 0;
+          if (n.n > 1) { split([[n.el, n.n - 1, a1 + dl / n.n], [n.el, 1, a1 - dl]]); split([[n.el, n.n - 1, a1 - dl / n.n], [n.el, 1, a1 + dl]]); if (k2 > 1) split([[n.el, k2, a1 + dl], [n.el, n.n - k2, a1 - dl]]); }
+          if (n.el === 'N' && hasH && opt.maxEquiv > 1) { split([['H', 2 * n.n, a1]]); split([['H', 1, a1 + dl], ['H', 1, a1 - dl]]); split([['H', 1, 1.35 * a1], ['H', 1, 0.65 * a1]]); split([['H', 2, a1], ['H', 1, 0.6 * a1]]); if (n.n > 1) { split([['H', 2, a1 + dl], ['H', 2, a1 - dl]]); split([['H', 2, 1.3 * a1], ['H', 2, 0.7 * a1]]); } }
+        }
+        if (n.el !== 'C' && !r.kiv) m.radicals.forEach(function (s2, q2) { if (q2 === q || s2.nuclei.length >= opt.maxNuclei) return; t = clone(m); t.radicals[q2].nuclei.push(t.radicals[q].nuclei.splice(j, 1)[0]); out.push([t, 'move group', 'side']); });
         if (n.n > 1) { t = clone(m); t.radicals[q].nuclei[j].n--; out.push([t, 'equivalent -1', 'side']); }
         t = clone(m); t.radicals[q].nuclei.splice(j, 1); if (t.radicals[q].kiv) { if (t.radicals[q].kiv.q === j) t.radicals[q].kiv = null; else if (t.radicals[q].kiv.q > j) t.radicals[q].kiv.q--; } out.push([t, 'remove nucleus', 'down']);
         r.nuclei.forEach(function (n2, j2) { if (j2 > j && (n.el === n2.el) && n.A.length === 1 && n2.A.length === 1 && Math.abs(n.A[0] - n2.A[0]) < 1.2 * r.w && !r.kiv && n.n + n2.n <= opt.maxEquiv) { t = clone(m); var R = t.radicals[q]; R.nuclei[j].A = [(n.A[0] * n.n + n2.A[0] * n2.n) / (n.n + n2.n)]; R.nuclei[j].n = n.n + n2.n; R.nuclei.splice(j2, 1); out.push([t, 'merge equivalent', 'down']); } });
@@ -634,10 +656,10 @@ function makeSearch(x, y, freqHz, opt) {
         });
       }
     });
-    if (m.radicals.length < opt.maxRadicals) propose(f.ev.res, Math.max(lim.wMin, Math.min.apply(0, m.radicals.map(function (r) { return r.w; }))), 7).forEach(function (s) { var t = clone(m); t.radicals.push(toRad(s)); out.push([t, 'add radical', 'up']); });
+    if (m.radicals.length < cap) propose(f.ev.res, Math.max(lim.wMin, Math.min.apply(0, m.radicals.map(function (r) { return r.w; }))), 7).forEach(function (s) { var t = clone(m); t.radicals.push(toRad(s)); out.push([t, 'add radical', 'up']); });
     if (opt.regime === 'powder' || opt.regime === 'auto') { // immobilised radicals: add one, or replace a broad stand-in by one
       var wn = Math.min.apply(0, m.radicals.map(function (r) { return r.w; }));
-      if (m.radicals.length < opt.maxRadicals) powderSeeds(f.ev.res, Math.max(wn, we.med)).forEach(function (r) { t = clone(m); t.radicals.push(r); out.push([t, 'add powder radical', 'up']); });
+      if (m.radicals.length < cap) powderSeeds(f.ev.res, Math.max(wn, we.med)).forEach(function (r) { t = clone(m); t.radicals.push(r); out.push([t, 'add powder radical', 'up']); });
       m.radicals.forEach(function (r, q) { if (m.radicals.length < 2 || r.w < 1.8 * wn) return; var yq = new Float64Array(P.N); for (var i = 0; i < P.N; i++) yq[i] = f.ev.res[i] + f.ev.c[2 * q] * f.ev.cols[2 * q][i] + f.ev.c[2 * q + 1] * f.ev.cols[2 * q + 1][i]; powderSeeds(yq, Math.max(wn, r.w / 2.5)).forEach(function (p) { t = clone(m); t.radicals[q] = p; out.push([t, 'replace by powder radical', 'side']); }); });
     }
     return out;
@@ -651,8 +673,9 @@ function makeSearch(x, y, freqHz, opt) {
 
   /* tasks do not depend on each other: they can run here or in helper workers, with the same result */
   function runTask(t) {
-    if (t.k === 'moves') return moves(t.f);
-    if (t.k === 'propose') return propose(t.y, t.w, t.n);
+    if (t.k === 'moves') { cap = t.cap; return moves(t.f); }
+    if (t.k === 'propose') P.phase = t.ph || 0;
+    if (t.k === 'propose') return propose(t.y, t.w, t.n, t.must);
     P.coarse = t.c || 1; var f = fitIt(t.m, t.it); P.coarse = 1; return f;
   }
   function* steps() {
@@ -670,29 +693,78 @@ function makeSearch(x, y, freqHz, opt) {
     got = yield { tasks: T, each: function (i, n) { say(0.02 + 0.03 * i / n, 'fitting start models'); } };
     got.forEach(function (f, i) { if (sane(f)) start.push(reg(f, T[i].how)); });
   }
-  var ne0; function rank(list) { var u = {}, l = []; list.forEach(function (f) { var k = label(f.model); if (!u[k]) { u[k] = 1; l.push(f); } }); ne0 = neffOf(l.reduce(function (a, b) { return b.rss < a.rss ? b : a; })); return l.sort(function (a, b) { return bic(P, a, ne0) - bic(P, b, ne0); }); }
-  var seenMv = {}, beam = rank(start).slice(0, opt.beam), done = {}, best = beam[0], round = 0, still = 0;
-  while (!stop() && round < (opt.maxRounds || 14)) {
-    round++;
-    var next = [], cand = 0, all = [];
-    var from = beam.filter(function (f) { var k = label(f.model) + '|' + f.rss.toPrecision(5); if (done[k]) return false; done[k] = 1; return true; });
-    if (!from.length) break;
-    got = yield { tasks: from.map(function (f) { return { k: 'moves', f: { model: f.model, ev: { res: f.ev.res, c: f.ev.c, cols: f.ev.cols, amp: f.ev.amp } } }; }) };
-    got.forEach(function (l, i) { l.forEach(function (mv) { var key = JSON.stringify(mv[0], function (_, v) { return typeof v === 'number' ? +v.toPrecision(3) : v; }); if (seenMv[key]) return; seenMv[key] = 1; all.push([from[i], mv]); }); });
-    if (!all.length) break;
-    // quick refinement of every neighbour, full refinement of the promising ones
-    got = yield { quick: true, tasks: all.map(function (a) { return { k: 'fit', m: a[1][0], it: 6, c: 2.5 }; }), each: function (i, n) { if (i % 10 === 0) say(Math.min(0.95, (round - 1 + i / n) / 9), 'round ' + round + ': ' + label(best.model), best); } };
-    var quick = []; got.forEach(function (fq, i) { cand++; if (fq.ev.amp.every(function (a) { return a > 0; })) quick.push({ f: fq, from: all[i][0], how: all[i][1][1], dir: all[i][1][2] }); });
-    if (!quick.length) break;
-    var nq = neffOf(quick.reduce(function (a, b) { return b.f.rss < a.f.rss ? b : a; }).f); quick.sort(function (a, b) { return bic(P, a.f, nq) - bic(P, b.f, nq); });
-    quick = quick.slice(0, 14); got = yield { tasks: quick.map(function (q) { return { k: 'fit', m: q.f.model, it: 40 }; }) };
-    got.forEach(function (f, i) { if (!sane(f)) return; next.push(reg(f, quick[i].how)); });
-    var prev = best; beam = rank(beam.concat(next)).slice(0, opt.beam); best = beam[0];
-    log.push({ round: round, tried: cand, best: label(best.model), r2: 1 - best.rss / P.tss });
-    say(Math.min(0.95, round / 9), 'round ' + round + ': ' + label(best.model), best);
-    still = best === prev ? still + 1 : 0; if (still >= 3) break;
-    if (best === prev && round > 1 && beam.every(function (f) { return done[label(f.model) + '|' + f.rss.toPrecision(5)]; })) break;
+  var ne0; function rank(list) { if (!list.length) return list; var u = {}, l = []; list.forEach(function (f) { var k = label(f.model); if (!u[k]) { u[k] = 1; l.push(f); } }); ne0 = neffOf(l.reduce(function (a, b) { return b.rss < a.rss ? b : a; })); return l.sort(function (a, b) { return bic(P, a, ne0) - bic(P, b, ne0); }); }
+  var best, round = 0, tag = '';
+  /* one ascent from a set of models. perCount: also follow the best models of every number of radicals, not only the overall best */
+  function* climb(from0, perCount, maxRounds, frac, only) {
+    var seenMv = {}, done = {}, still = 0, top, r = 0;
+    function cut(list) { var l = rank(list), b = l.slice(0, opt.beam); if (perCount) for (var n = 1; n <= cap; n++) l.filter(function (f) { return f.model.radicals.length === n; }).slice(0, perCount).forEach(function (f) { if (b.indexOf(f) < 0) b.push(f); }); return b; }
+    var beam = cut(from0); top = beam[0]; if (!best || rank([best, top])[0] === top) best = top;
+    while (!stop() && r < maxRounds) {
+      r++; round++;
+      var next = [], cand = 0, all = [];
+      var from = beam.filter(function (f) { var k = label(f.model) + '|' + f.rss.toPrecision(5); if (done[k]) return false; done[k] = 1; return true; });
+      if (!from.length) break;
+      var got = yield { tasks: from.map(function (f) { return { k: 'moves', cap: cap, f: { model: f.model, ev: { res: f.ev.res, c: f.ev.c, cols: f.ev.cols, amp: f.ev.amp } } }; }) };
+      got.forEach(function (l, i) { l.forEach(function (mv) { var key = JSON.stringify(mv[0], function (_, v) { return typeof v === 'number' ? +v.toPrecision(3) : v; }); if (seenMv[key]) return; seenMv[key] = 1; if (only && !only(mv[0])) return; all.push([from[i], mv]); }); });
+      if (!all.length) break;
+      // quick refinement of every neighbour, full refinement of the promising ones
+      got = yield { quick: true, tasks: all.map(function (a) { return { k: 'fit', m: a[1][0], it: 6, c: 2.5 }; }), each: function (i, n) { if (i % 10 === 0) say(Math.min(0.97, frac + (r - 1 + i / n) / 9 * (0.97 - frac)), tag + 'round ' + round + ': ' + label(best.model), best); } };
+      var quick = []; got.forEach(function (fq, i) { cand++; if (fq.ev.amp.every(function (a) { return a > 0; })) quick.push({ f: fq, how: all[i][1][1] }); });
+      if (!quick.length) break;
+      var nq = neffOf(quick.reduce(function (a, b) { return b.f.rss < a.f.rss ? b : a; }).f); quick.sort(function (a, b) { return bic(P, a.f, nq) - bic(P, b.f, nq); });
+      var pick = quick.slice(0, 14); if (perCount) for (var n = 1; n <= cap; n++) quick.filter(function (q) { return q.f.model.radicals.length === n; }).slice(0, 4).forEach(function (q) { if (pick.indexOf(q) < 0) pick.push(q); });
+      got = yield { tasks: pick.map(function (q) { return { k: 'fit', m: q.f.model, it: 40 }; }) };
+      got.forEach(function (f, i) { if (!sane(f)) return; next.push(reg(f, pick[i].how)); });
+      var prev = top; beam = cut(beam.concat(next)); top = beam[0]; if (rank([best, top])[0] === top) best = top;
+      log.push({ round: round, tried: cand, best: label(best.model), r2: 1 - best.rss / P.tss });
+      say(Math.min(0.97, frac + r / 9 * (0.97 - frac)), tag + 'round ' + round + ': ' + label(best.model), best);
+      still = top === prev ? still + 1 : 0; if (still >= 3) break;
+      if (top === prev && r > 1 && beam.every(function (f) { return done[label(f.model) + '|' + f.rss.toPrecision(5)]; })) break;
+      if (enough(best) && still >= 1) break;
+    }
   }
+  /* the fit has reached the noise of the data: nothing systematic is left to explain */
+  function enough(f) { if (Math.sqrt(f.rss / P.N) > 1.12 * noise) return false; var m = Math.max(3, Math.min(20, Math.round(Math.min.apply(0, f.model.radicals.map(function (r) { return r.w; })) / P.dx))); return structure(f.ev.res, m) < 1.3; }
+  var noise = noiseOf(P.y), restarts = [];
+  /* a nitroxide has one nitrogen with a large coupling; further nitrogens couple weakly */
+  function nitroxide(m) { return m.radicals.every(function (r) { return r.nuclei.filter(function (n) { return n.el === 'N' && Math.max.apply(0, n.A) >= 4; }).reduce(function (s, n) { return s + n.n; }, 0) === 1; }); }
+  yield* climb(start, 0, opt.maxRounds || 14, 0);
+  // ----- the first ascent can end in a wrong model: rebuild it from other starting points until nothing better is found
+  if (opt.restarts > 0 && spins.indexOf('N') >= 0 && !enough(best) && !stop()) {      // an ascent through nitroxides only; its models compete with all others
+    tag = 'nitroxides, '; var S0 = [];
+    got = yield { tasks: [{ k: 'propose', y: P.y, w: we.med, n: 24, must: 'N' }, { k: 'propose', y: P.y, w: we.min, n: 16, must: 'N' }] };
+    var T1 = []; got.forEach(function (l) { l.forEach(function (s) { var r = toRad(s); if (nitroxide({ radicals: [r] })) T1.push({ k: 'fit', m: { radicals: [r] }, it: 15 }); }); });
+    got = yield { tasks: T1 }; got.forEach(function (f) { if (sane(f) && nitroxide(f.model)) S0.push(reg(f, 'nitroxide start')); });
+    if (S0.length) { yield* climb(S0, 1, opt.maxRounds || 14, 0.4, nitroxide); restarts.push({ turn: 0, best: label(best.model), r2: 1 - best.rss / P.tss }); }
+  }
+  function* turns() {
+  for (var turn = 1; turn <= opt.restarts && !stop() && !enough(best); turn++) {
+    var before = bic(P, best, neffOf(best)), b0 = best, R0 = b0.model.radicals, seeds = [], T2 = []; tag = 'restart ' + turn + ', ';
+    // (a) take radicals out of the best model, one or two at a time, and look again at what they leave
+    var outs = []; R0.forEach(function (_, q) { outs.push([q]); R0.forEach(function (_, q2) { if (q2 > q && R0.length > 2) outs.push([q, q2]); }); }); if (R0.length > 1) outs.push(R0.map(function (_, q) { return q; }));
+    var pr = outs.map(function (o) { var yq = Float64Array.from(b0.ev.res); o.forEach(function (q) { for (var i = 0; i < P.N; i++) yq[i] += b0.ev.c[2 * q] * b0.ev.cols[2 * q][i] + b0.ev.c[2 * q + 1] * b0.ev.cols[2 * q + 1][i]; }); return { k: 'propose', y: yq, w: Math.max(lim.wMin, Math.min.apply(0, R0.map(function (r) { return r.w; }))), n: 14, ph: b0.model.phase || 0, must: turn % 2 === 1 && spins.indexOf('N') >= 0 ? 'N' : null }; });
+    got = yield { tasks: pr };
+    got.forEach(function (l, i) { var keep = R0.filter(function (_, q) { return outs[i].indexOf(q) < 0; }); l.forEach(function (s) { T2.push({ k: 'fit', m: Object.assign({ radicals: clone(keep).concat([toRad(s)]) }, b0.model.phase === undefined ? {} : { phase: b0.model.phase }), it: 20, how: 'restart' }); }); });
+    got = yield { tasks: T2 }; got.forEach(function (f) { if (sane(f)) seeds.push(reg(f, 'restart')); });
+    // (b) extend the best smaller models by one more radical, from a longer list of candidates than an ordinary round tries
+    var pl = Object.keys(pool).map(function (k) { return pool[k]; }), sm = [];
+    for (var c = 1; c < cap; c++) sm = sm.concat(rank(pl.filter(function (f) { return f.model.radicals.length === c; }).slice()).slice(0, turn === 1 ? 1 : 2));
+    if (sm.length) {
+      got = yield { tasks: sm.map(function (f) { return { k: 'propose', y: f.ev.res, w: Math.max(lim.wMin, Math.min.apply(0, f.model.radicals.map(function (r) { return r.w; }))), n: 24, ph: f.model.phase || 0 }; }) };
+      T2 = []; got.forEach(function (l, i) { l.forEach(function (s) { var t = clone(sm[i].model); t.radicals.push(toRad(s)); T2.push({ k: 'fit', m: t, it: 20 }); }); });
+      got = yield { tasks: T2 }; got.forEach(function (f) { if (sane(f)) seeds.push(reg(f, 'restart')); });
+      pl = Object.keys(pool).map(function (k) { return pool[k]; });
+    }
+    if (seeds.length) yield* climb(turn === 1 ? seeds : seeds.concat(pl), 2, 10, 0.5);
+    var gain = before - bic(P, best, neffOf(best)); restarts.push({ turn: turn, best: label(best.model), r2: 1 - best.rss / P.tss });
+    if (best === b0 && turn >= 2) break;
+  }
+  }
+  yield* turns();
+  // with a limit of five, the search is repeated with a limit of four, so that a good smaller model is not lost among larger ones
+  for (cap = 4; cap < opt.maxRadicals && !stop() && !enough(best); cap++) { tag = 'up to ' + cap + ' radicals, '; yield* climb(Object.keys(pool).map(function (k) { return pool[k]; }).filter(function (f) { return f.model.radicals.length <= cap; }), 1, opt.maxRounds || 14, 0.6); yield* turns(); }
+  cap = opt.maxRadicals;
   // ----- Occam step: simplest model whose evidence deficit is below the threshold
   var arr = Object.keys(pool).map(function (k) { return pool[k]; }), lowest = arr.reduce(function (a, b) { return b.rss < a.rss ? b : a; }), ne = neffOf(best);
   arr = arr.map(function (f) { return { fit: f, label: label(f.model), dBIC: 0, bic: bic(P, f, ne), k: countParams(f.model), radicals: f.model.radicals.length, groups: nGroups(f.model), atoms: nAtoms(f.model), aniso: nAniso(f.model), r2: 1 - f.rss / P.tss }; });
@@ -703,7 +775,7 @@ function makeSearch(x, y, freqHz, opt) {
   var fin = finish(x, ys, freqHz, sel.fit.model, opt, lim, ym);
   say(1, 'finished', sel.fit);
   fin.ranking = arr.slice(0, 40).map(function (a) { return { label: a.label, radicals: a.radicals, groups: a.groups, atoms: a.atoms, k: a.k, r2: a.r2, dBIC: a.dBIC, selected: a === sel, model: a.fit.model }; });
-  fin.log = log; fin.warning = warning; fin.ms = Date.now() - t0; fin.modelsTried = Object.keys(pool).length; fin.fits = log.reduce(function (s, l) { return s + l.tried; }, 0); fin.searchPoints = P.N; fin.evaluations = P.nfev; fin.neffSearch = ne;
+  fin.log = log; fin.restarts = restarts; fin.noise = noise; fin.atNoise = enough(sel.fit); fin.warning = warning; fin.ms = Date.now() - t0; fin.modelsTried = Object.keys(pool).length; fin.fits = log.reduce(function (s, l) { return s + l.tried; }, 0); fin.searchPoints = P.N; fin.evaluations = P.nfev; fin.neffSearch = ne;
   return fin;
   }
   return { steps: steps, runTask: runTask, stop: stop };
@@ -761,7 +833,8 @@ function report(P, f, se, ym, neff) {
   });
   var base = new Float64Array(P.N), nb = P.base.length, c0 = f.ev.cols.length - nb; for (var b = 0; b < nb; b++) for (i = 0; i < P.N; i++) base[i] += f.ev.c[c0 + b] * P.base[b][i] * ym;
   var comps = f.model.radicals.map(function (r, q) { var v = new Float64Array(P.N); for (var i = 0; i < P.N; i++) v[i] = ym * (f.ev.c[2 * q] * f.ev.cols[2 * q][i] + f.ev.c[2 * q + 1] * f.ev.cols[2 * q + 1][i]); return v; });
-  return { model: f.model, label: label(f.model), radicals: rad, r2: 1 - f.rss / P.tss, nrmsd: Math.sqrt(f.rss / P.N) / (Math.max.apply(0, P.y) - Math.min.apply(0, P.y)), neff: neff, k: countParams(f.model),
+  var nz = noiseOf(P.y);
+  return { model: f.model, label: label(f.model), radicals: rad, excess: nz > 0 ? Math.sqrt(f.rss / P.N) / nz : NaN, r2: 1 - f.rss / P.tss, nrmsd: Math.sqrt(f.rss / P.N) / (Math.max.apply(0, P.y) - Math.min.apply(0, P.y)), neff: neff, k: countParams(f.model), phase: f.model.phase === undefined ? 0 : f.model.phase * 180 / Math.PI, phaseErr: f.model.phase === undefined ? null : se[idx] * 180 / Math.PI,
     x: P.x, fit: f.ev.fit.map(function (v) { return v * ym; }), residual: f.ev.res.map(function (v) { return v * ym; }), baseline: base, components: comps, iterations: f.iter };
 }
 /* refine a given model only (no change of structure) */
@@ -772,7 +845,7 @@ function refineOnly(x, y, freqHz, model, opt) {
 }
 /* forward simulation for the page: radicals carry amount (area) and lor (%) */
 function simulate(x, freqHz, radicals, opt) {
-  var P = new Problem(x, new Float64Array(x.length), freqHz, Object.assign({ baseline: 0 }, opt || {})), out = new Float64Array(P.N);
+  var P = new Problem(x, new Float64Array(x.length), freqHz, Object.assign({ baseline: 0 }, opt || {})), out = new Float64Array(P.N); P.phase = (opt && opt.phase || 0) * Math.PI / 180;
   radicals.forEach(function (r) { var s = P.radical({ g: r.g, w: r.w, nuclei: r.nuclei, kiv: r.kiv || null }), l = r.lor === undefined ? 1 : r.lor / 100, v = P.toField([lin(s.L, l * r.amount, s.G, (1 - l) * r.amount, P.K)])[0]; for (var i = 0; i < P.N; i++) out[i] += v[i]; });
   return out;
 }
@@ -795,5 +868,5 @@ function fromVisual(arr) {
   });
 }
 
-return { autoFit: autoFit, autoFitParallel: autoFitParallel, serve: serve, refineOnly: refineOnly, simulate: simulate, Problem: Problem, label: label, toVisual: toVisual, fromVisual: fromVisual, ELEMENTS: ELEMENTS, descriptors: descriptors, getP: getP, setP: setP, clone: clone, corrLength: corrLength, estimateWidth: estimateWidth, version: '1.1.0' };
+return { autoFit: autoFit, autoFitParallel: autoFitParallel, serve: serve, refineOnly: refineOnly, simulate: simulate, Problem: Problem, label: label, toVisual: toVisual, fromVisual: fromVisual, ELEMENTS: ELEMENTS, descriptors: descriptors, getP: getP, setP: setP, clone: clone, corrLength: corrLength, estimateWidth: estimateWidth, version: '1.2.0' };
 });

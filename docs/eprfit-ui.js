@@ -55,7 +55,7 @@ function afTraces() {                               // offer experimental traces
 }
 function afOptions() {
   var el = Array.prototype.filter.call(document.querySelectorAll('[name="af_el"]'), function (e) { return e.checked; }).map(function (e) { return e.value; });
-  return { elements: el, maxRadicals: Math.min(5, afNum('maxrad') || 3), maxNuclei: afNum('maxnuc') || 4, maxEquiv: afNum('maxeq') || 12, regime: af('regime').value, modG: afNum('mod') || 0, baseline: afNum('base'), tolerance: (afNum('tol') || 0) / 100, threshold: afNum('thr'), gMin: afNum('gmin'), gMax: afNum('gmax') };
+  return { elements: el, maxRadicals: Math.min(5, afNum('maxrad') || 3), maxNuclei: afNum('maxnuc') || 4, maxEquiv: afNum('maxeq') || 12, regime: af('regime').value, modG: afNum('mod') || 0, baseline: afNum('base'), tolerance: (afNum('tol') || 0) / 100, threshold: afNum('thr'), gMin: afNum('gmin'), gMax: afNum('gmax'), phase: af('phase').checked };
 }
 /* more than three radicals: warn about time and overfitting, and search more widely */
 function afCost() {
@@ -133,6 +133,9 @@ function afShow(cur) {
   // tables
   var row = function (a, b) { return '<dt>' + a + '</dt><dd>' + b + '</dd>'; }, t = '<p class="sum"><b>' + res.radicals.length + (res.radicals.length > 1 ? ' radicals' : ' radical') + '</b>, R² = ' + res.r2.toFixed(5) + ', misfit ' + (100 * res.nrmsd).toFixed(2) + ' % of the spectrum height';
   if (res.ms) t += '<br><small>' + (res.ms / 1000).toFixed(res.ms < 9950 ? 1 : 0) + ' s, ' + res.fits + ' fits</small>'; t += '</p>';
+  if (res.phase) t += '<p class="msg">Phase error of the lock-in detection: <b>' + fmtErr(res.phase, res.phaseErr, 1) + '°</b>. It was fitted together with the spectrum and applies to all radicals.' + (Math.abs(res.phase) > 5 ? ' Correct the phase of the measurement if you can.' : '') + ' <small>“Copy to manual input” does not transfer it.</small></p>';
+  if (res.excess > 1.12) t += res.excess > 3 ? '<div class="caution">The misfit is ' + res.excess.toFixed(1) + ' times the random noise of the data, so this model does not describe everything in the spectrum. Look for structure in the residual. Possible reasons: another radical, a different set of nuclei, overmodulation, saturation, field drift during accumulation, or smoothed data.</div>' : '<p><small>The misfit is ' + res.excess.toFixed(2) + ' times the random noise of the data. Look for structure in the residual.</small></p>';
+  if (autofit.opt && autofit.opt.modG && res.radicals.some(function (q) { return autofit.opt.modG > 0.5 * q.w; })) t += '<p><small>The modulation amplitude (' + autofit.opt.modG + ' G) is more than half of the narrowest line width. The fit corrects for it, but the widths depend on this correction.</small></p>';
   if (res.warning) t += '<p class="msg bad">' + res.warning + '</p>';
   if (res.radicals.length > 3) t += '<div class="caution">This model has ' + res.radicals.length + ' radicals. Check that every one of them makes chemical sense, that the residual looks like noise, and how a search limited to 3 compares. Extra radicals can compensate for a wrong line shape or baseline.</div>';
   if (S.list.length > 1) {
@@ -143,6 +146,7 @@ function afShow(cur) {
   res.radicals.forEach(function (q, k) {
     t += '<div class="spec"><h3><span>Radical ' + (k + 1) + '</span><span>' + q.amount.toFixed(1) + ' %</span></h3><dl>' + row('g' + (q.g.length > 1 ? (q.g.length === 2 ? ' (⊥, ∥)' : ' (x, y, z)') : ''), q.g.map(function (g, i) { return fmtErr(g, q.gErr[i], 5); }).join('<br>')) + row('width', fmtErr(q.w, q.wErr, 3) + ' G') + row('Lorentzian', q.lor.toFixed(0) + ' %');
     q.nuclei.forEach(function (n) { t += row('a (' + (n.n > 1 ? n.n + ' ' : '') + (n.el || 'I=' + n.I) + ')', n.A.map(function (a, i) { return fmtErr(a, n.err[i], 3); }).join('<br>') + ' G'); });
+    if (autofit.opt && autofit.opt.elements && autofit.opt.elements.indexOf('N') >= 0) { var nN = q.nuclei.reduce(function (s, n) { return s + (n.el === 'N' ? n.n : 0); }, 0); if (nN !== 1) t += row('note', nN ? nN + ' nitrogen nuclei: possible for some adducts, but check the chemistry' : 'no nitrogen: not a nitroxide or a nitrone spin adduct'); }
     if (q.kiv) t += row('B', fmtErr(q.kiv.B, q.kiv.BErr, 3) + ' G') + row('C', fmtErr(q.kiv.C, q.kiv.CErr, 3) + ' G'); t += '</dl></div>';
   });
   af('result').innerHTML = t; af('after').style.display = 'block';
@@ -154,7 +158,7 @@ function afToManual() {
 }
 function afReport() {
   var q = autofit.result; if (!q) return; var d = autofit.data, S = autofit.session;
-  download(document.getElementById('filename').value + '_autofit.json', JSON.stringify({ program: 'visualEPR / eprfit ' + EPRfit.version, spectrum: d.name, frequencyGHz: d.freq / 1e9, fieldRangeG: [d.x[0], d.x[d.x.length - 1]], settings: autofit.opt, R2: q.r2, misfitPercent: 100 * q.nrmsd, shownModel: S.list[S.current].label, radicals: q.radicals, textInput: EPRfit.toVisual(q), otherFittedModels: S.list.filter(function (v, k) { return v.res && k !== S.current; }).map(function (v) { return { model: v.label, R2: v.res.r2, misfitPercent: 100 * v.res.nrmsd, radicals: v.res.radicals }; }), alternatives: (S.ranking || []).map(function (a) { return { model: a.label, parameters: a.k, R2: a.r2, dBIC: a.dBIC, selected: a.selected }; }) }, null, 1));
+  download(document.getElementById('filename').value + '_autofit.json', JSON.stringify({ program: 'visualEPR / eprfit ' + EPRfit.version, spectrum: d.name, frequencyGHz: d.freq / 1e9, fieldRangeG: [d.x[0], d.x[d.x.length - 1]], settings: autofit.opt, R2: q.r2, misfitPercent: 100 * q.nrmsd, misfitOverNoise: q.excess, phaseDegrees: q.phase || 0, phaseError: q.phaseErr, shownModel: S.list[S.current].label, radicals: q.radicals, textInput: EPRfit.toVisual(q), otherFittedModels: S.list.filter(function (v, k) { return v.res && k !== S.current; }).map(function (v) { return { model: v.label, R2: v.res.r2, misfitPercent: 100 * v.res.nrmsd, radicals: v.res.radicals }; }), alternatives: (S.ranking || []).map(function (a) { return { model: a.label, parameters: a.k, R2: a.r2, dBIC: a.dBIC, selected: a.selected }; }) }, null, 1));
 }
 
 
@@ -329,6 +333,12 @@ function simMode(id) {
 var fileQueue = [], fileBusy = null, filePending = [];
 function fileMsg(t, bad) { ['startMsg', 'loadMsg'].forEach(function (i) { var e = document.getElementById(i); e.textContent = t || ''; if (i === 'loadMsg') e.classList.toggle('bad', !!bad); }); }
 function putFile(id, f) { var e = document.getElementById(id); if (!f) { e.value = ''; return; } var d = new DataTransfer(); d.items.add(f); e.files = d.files; }
+/* two-column text (field, intensity) becomes the three-column layout that viz_spectra reads; everything else is unchanged */
+function threeColumns(s) {
+  var L = s.split(/\r?\n/).map(function (l) { return l.trim().split(/[\s;]+/); }), num = function (a) { return a.every(function (v) { return v !== '' && isFinite(Number(v)); }); }, D = L.filter(num);
+  if (D.length < 16 || D.filter(function (a) { return a.length === 2; }).length < 0.95 * D.length) return s;
+  return 'field (G), intensity\n\n' + D.filter(function (a) { return a.length === 2; }).map(function (a, i) { return (i + 1) + ' ' + a[0] + ' ' + a[1]; }).join('\n') + '\n';
+}
 function openFiles(list) {
   var F = filePending.concat(Array.from(list || [])), sets = {}, jobs = [], bad = [], miss = [], calc = []; filePending = [];
   F.forEach(function (f) {
@@ -463,9 +473,17 @@ function hostedSave(name, data, text, url) {
 }
 var plainDownload = window.download;
 window.download = function (name, text) { if (HOSTED) hostedSave(name, text, text, null); else plainDownload(name, text); };
+/* PNG with the line widths of the screen: at scale > 1 plotly.js draws lines that do not grow with the picture, so the SVG is drawn on a canvas here */
+function pngImage(fig, o) {
+  return Plotly.toImage(fig, { format: 'svg', width: o.width, height: o.height }).then(function (u) {
+    var s = decodeURIComponent(u.slice(u.indexOf(',') + 1)).replace(/vector-effect:\s*non-scaling-stroke;?/g, '');
+    return new Promise(function (ok, no) { var m = new Image(); m.onload = function () { var c = document.createElement('canvas'), k = o.scale || 1; c.width = Math.round(o.width * k); c.height = Math.round(o.height * k); c.getContext('2d').drawImage(m, 0, 0, c.width, c.height); try { ok(c.toDataURL('image/png')); } catch (e) { no(e); } }; m.onerror = no; m.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s); });
+  });
+}
 function saveImage(fig, o) {
-  if (!HOSTED) return Plotly.downloadImage(fig, o);
-  return Plotly.toImage(fig, o).then(function (url) {
+  var png = o.format === 'png' && o.width && o.height ? pngImage(fig, o).catch(function () { return Plotly.toImage(fig, o); }) : null;
+  if (!HOSTED) return png ? png.then(function (url) { var a = document.createElement('a'); a.href = url; a.download = o.filename + '.png'; document.body.appendChild(a); a.click(); a.remove(); return a.download; }) : Plotly.downloadImage(fig, o);
+  return (png || Plotly.toImage(fig, o)).then(function (url) {
     var k = url.indexOf(','), raw = /;base64/.test(url.slice(0, k)) ? atob(url.slice(k + 1)) : unescape(encodeURIComponent(decodeURIComponent(url.slice(k + 1)))), u = new Uint8Array(raw.length);
     for (var i = 0; i < raw.length; i++) u[i] = raw.charCodeAt(i);
     hostedSave(o.filename + '.' + o.format, new Blob([u], { type: o.format === 'png' ? 'image/png' : 'image/svg+xml' }), null, url);

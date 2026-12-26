@@ -1,7 +1,40 @@
-![alt text](https://github.com/DSakicLab/visualEPR/blob/main/VisualEPRlogo.png?raw=true)
+![visualEPR](https://github.com/DSakicLab/visualEPR/blob/main/VisualEPRlogo.png?raw=true)
 
 # visualEPR
-# - a multi format spectra viewer, simulator and converter for EPR data
 
-VisualEPR is a program designed for reading, displaying, and converting a wide range of electron paramagnetic resonance (EPR) spectra formats. The program provides various options for processing and analyzing EPR spectra, including baseline correction, smoothing, noise reduction, and integral/derivation options. The program supports different input formats, including ASCII, BES3T, PAR/SPC, JEOL, MAGNETTECH (.XML), ADANI (.JSON), and .CSV, and provides a frequency adjustment option for ASCII format. The program also allows for 2D spectra visualization and overlap/panorama options. Additionally, the program provides simulation options, such as stick spectrum, and Lorentzian/Gaussian functions. Spectrum export options are available in PNG and SVG formats, while data can be exported in .CSV format. This program addresses the reproducibility crisis in EPR research and enables the FAIR (Findable, Accessible, Interoperable, and Reusable) principle by promoting the reusability of old data, sharing, and better documentation of published data.
+Open, compare, simulate and fit continuous-wave EPR spectra in a web browser: **https://dsakiclab.github.io/visualEPR/**
 
+Nothing is installed, and the spectra stay on your computer.
+
+- **Load:** Bruker BES3T (.DSC/.DTA/.YGF) and ESP/WinEPR (.PAR/.SPC), JEOL, Magnettech (.XML), Adani/Linev (.JSON), JCAMP-DX, CSV and text files with two or three columns
+- **Process:** baseline correction, normalization, smoothing, derivatives, integrals, overlay and offset
+- **Simulate:** mixtures of radicals in solution and in powders, including anisotropic *g* and hyperfine tensors, natural isotopes and field modulation. Calculated parameters can be imported from ORCA and Gaussian output files
+- **Auto-fit:** searches for the simplest set of radicals and nuclei that explains the spectrum, and lists the alternatives
+- **Export:** SVG, PNG, CSV and JSON
+
+An automatic fit is a proposal. Check every radical against independent chemical evidence.
+
+## Run it offline
+
+Download the folder `docs` and open `index.html` in a browser.
+
+## Use the fitting engine in Node.js
+
+```js
+const E = require('./docs/eprfit.js');
+// field in G, intensity, frequency in Hz
+const r = E.autoFit(field, intensity, 9.86e9, { regime: 'solution', elements: ['H', 'N'], modG: 0.1, maxRadicals: 3 });
+console.log(r.label, r.r2, r.phase, r.excess, r.radicals);
+```
+
+`r.excess` is the misfit divided by the random noise of the data. A value well above 1 means that the model does not explain everything.
+
+## Test
+
+`node tests/test_engine.js` (Node.js 18 or later, no packages)
+
+The folder `benchmark` makes the simulated test spectra (`node benchmark/make_series_IV_V.js`, `node benchmark/make_series_VI.js`) and fits them (`node benchmark/run.js benchmark/series_VI.json results.jsonl`). The data of the article are at https://doi.org/10.5281/zenodo.25602583.
+
+## License
+
+MIT, see `LICENSE`.
