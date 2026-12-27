@@ -13,6 +13,7 @@ table{border-collapse:collapse;margin:14px 0;font-size:16px} th,td{text-align:le
 .go{display:inline-block;background:var(--link);color:#fff;padding:10px 18px;text-decoration:none;margin:6px 0;border-radius:6px;font-weight:500} .go:hover{background:#084761}
 .formula{font-size:19px;margin:14px 0} .demo{border-radius:8px;background:var(--soft);padding:18px 20px;margin:20px 0} .demo canvas{width:100%;height:240px;display:block;background:#fff;border:1px solid var(--line)}
 .sl{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:8px 26px;margin-top:14px} .sl label{display:grid;grid-template-columns:1fr auto;font-size:15px} .sl input{grid-column:1/3;width:100%;accent-color:var(--link)} .demo button{font:inherit;font-size:15px;padding:7px 13px;margin:0 8px 8px 0;border:1px solid var(--line);background:#fff;border-radius:6px;cursor:pointer} .demo button:hover{border-color:var(--link)} .read{font-size:15px;margin:10px 0 0;font-variant-numeric:tabular-nums}
+.faq{max-width:72ch;margin:14px 0} .faq details{border-bottom:1px solid var(--line)} .faq summary{cursor:pointer;padding:11px 0;font-weight:600} .faq summary:hover{color:var(--link)} .faq p{margin:0 0 12px;padding-left:18px}
 @media(max-width:860px){.wrap{display:block;padding:0 16px} nav{position:static;height:auto;padding:20px 0 0;columns:2;column-gap:20px} nav b{column-span:all} main{padding-top:16px} .pair{grid-template-columns:1fr} body{font-size:16px}}
 </style></head><body><div class="wrap">
 <nav aria-label="Contents"><b>visualEPR tutorial</b><a href="#start">1. The window</a><a href="#load">2. Load a spectrum</a><a href="#first">3. First automatic fit</a><a href="#read">4. Read the result</a><a href="#aniso">5. What g, A, B and C mean</a><a href="#powder">6. Powder spectrum</a><a href="#mix">7. Two radicals</a><a href="#manual">8. Your own model</a><a href="#calc">9. ORCA and Gaussian</a><a href="#save">10. Save your work</a><a href="#help">11. If something goes wrong</a><p><a href="index.html">Open visualEPR</a></p></nav>
@@ -35,6 +36,10 @@ table{border-collapse:collapse;margin:14px 0;font-size:16px} th,td{text-align:le
 <p>For your own data, drop the files anywhere on the page, or click the drop area to choose them. The program recognizes the format from the file name.</p>
 <ul><li>Bruker data consist of two files with the same name, .DSC and .DTA (or .PAR and .SPC). Drop them together. Two-dimensional data also need the .YGF file.</li><li>You can drop several spectra at once.</li><li>If a format is not recognized, open <b class="ui">Choose the format yourself</b> in the <b class="ui">Load</b> tab.</li></ul>
 <p>The microwave frequency is read from Bruker, JEOL, Magnettech and Adani files. For text, CSV and JCAMP-DX files, enter it in the <b class="ui">Load</b> tab before you load the file. A wrong frequency gives wrong <i>g</i> values, but the couplings remain correct.</p>
+<h3 id="digitize">Digitize a picture</h3>
+<p>You can also read a spectrum from a picture, such as a figure in an article.</p>
+<ol><li>Drop the picture on the page, or click <b class="ui">Digitize a picture</b> in the <b class="ui">Load</b> tab. A separate window opens.</li><li>Move markers 1 and 2 to two places on the field axis with a known value, as far apart as possible. Type both values and choose the unit.</li><li>Check that the pink line follows the curve. If not, use <b class="ui">Pick color</b>, or <b class="ui">Ignore an area</b> for labels and legends that touch the curve.</li><li>Type the microwave frequency and the modulation amplitude from the article, and click <b class="ui">Send to visualEPR</b>.</li></ol>
+<p>In our tests with pictures at least 1000 pixels wide, couplings were usually correct within 0.01 G, and linewidths within about 5%. The errors are larger in small pictures and for lines that are only a few pixels wide. The noise of a digitized spectrum is not the noise of the measurement, so do not accept weak additional radicals from such data. Always cite the source of the picture.</p>
 
 <h2 id="first">3. First automatic fit</h2>
 <p>DMPO is a spin trap: it catches short-lived radicals and turns them into nitroxides that you can measure. The splitting from the nitrogen and from the neighbouring hydrogen shows which radical was caught. In this spectrum, several adducts overlap.</p>
@@ -123,19 +128,24 @@ table{border-collapse:collapse;margin:14px 0;font-size:16px} th,td{text-align:le
 <tr><td>Show anisotropy: <b class="ui">Download function</b></td><td>CSV with line widths, or fields for every angle</td></tr>
 <tr><td>Show anisotropy: <b class="ui">Download plot</b></td><td>SVG picture</td></tr>
 <tr><td>Export: <b class="ui">Download graph</b></td><td>picture of the spectra, SVG or PNG</td></tr>
-<tr><td>Export: <b class="ui">Download data</b></td><td>CSV with all visible traces</td></tr></table></div>
+<tr><td>Export: <b class="ui">Download data</b></td><td>CSV with all visible traces</td></tr>
+<tr><td>Export: <b class="ui">Save entry</b></td><td>electronic notebook entry with the spectrum, the fit, all parameters and a figure</td></tr></table></div>
+<h3>Electronic notebook</h3>
+<p>In <b class="ui">Export</b>, choose the content, type a title and, if you like, the sample, notes and author. Choose the format:</p>
+<ul><li><b>.eln archive</b> for electronic notebooks that import this format, such as eLabFTW, Kadi4Mat and RSpace. You can also drop it on visualEPR to continue the work.</li><li><b>Web page</b> to attach to any notebook or to print.</li><li><b>Jupyter notebook</b> with the data and the code for the plot.</li></ul>
 <p>To repeat a simulation later, copy the text from <b class="ui">Text input</b> in the <b class="ui">Simulate</b> tab and paste it back there.</p>
 
 <h2 id="help">11. If something goes wrong</h2>
-<div class="scroll"><table><tr><th>Problem</th><th>What to do</th></tr>
-<tr><td>Warning that the center lies outside the allowed <i>g</i> range</td><td>Check the frequency first, then the field calibration. For metal ions, widen the <i>g</i> range in Search settings.</td></tr>
-<tr><td>Too many radicals</td><td>Untick nuclei that cannot be present, lower “Radicals, at most”, or raise “ignore misfit below”.</td></tr>
-<tr><td>A visible line is not fitted</td><td>Tick the missing element (Cl, F, P …), raise the number of radicals, or lower “ignore misfit below”.</td></tr>
-<tr><td>Residual with a slope or a curve</td><td>Raise “baseline polynomial order” in Search settings to 2 or 3.</td></tr>
-<tr><td>Lines too broad, coupling unclear</td><td>Check that the modulation amplitude is entered. It should be well below the line width when you measure.</td></tr>
-<tr><td>The search is slow</td><td>Fewer elements and fewer radicals help most. <b class="ui">Stop</b> shows the best model found so far.</td></tr>
-<tr><td>More than three radicals</td><td>Set <b class="ui">Radicals, at most</b> to 4 or 5. The search then takes about 2 to 5 times longer, up to several minutes, and uses all processor cores. Limit the nuclear groups to 2 and the equivalent nuclei to 3 if you can. Extra radicals improve <i>R</i><sup>2</sup> even when they do not exist, and the search can settle on a wrong combination. Accept them only with chemical evidence, compare with a limit of 3, and check that the residual looks like noise.</td></tr>
-<tr><td>Shapes between liquid and frozen</td><td>Slow tumbling is not covered by either model. Use a program with slow-motion simulation, such as EasySpin.</td></tr></table></div>
+<div class="faq">
+<details><summary>Why does the program warn that the center lies outside the allowed <i>g</i> range?</summary><p>Usually the microwave frequency is wrong or the field is not calibrated. Check the frequency first, then the field calibration. For metal ions, widen the <i>g</i> range in Search settings.</p></details>
+<details><summary>Why does the search find too many radicals?</summary><p>Untick nuclei that cannot be present, lower “Radicals, at most”, or raise “ignore misfit below”.</p></details>
+<details><summary>Why is a visible line not fitted?</summary><p>Tick the missing element (Cl, F, P …), raise the number of radicals, or lower “ignore misfit below”.</p></details>
+<details><summary>What can I do if the residual has a slope or a curve?</summary><p>Raise “baseline polynomial order” in Search settings to 2 or 3.</p></details>
+<details><summary>Why are the lines too broad and the couplings unclear?</summary><p>Check that the modulation amplitude is entered. It should be well below the line width when you measure.</p></details>
+<details><summary>How can I make the search faster?</summary><p>Fewer elements and fewer radicals help most. <b class="ui">Stop</b> shows the best model found so far.</p></details>
+<details><summary>Can I search for more than three radicals?</summary><p>Yes. Set <b class="ui">Radicals, at most</b> to 4 or 5. The search then takes about 2 to 5 times longer, up to several minutes, and uses all processor cores. Limit the nuclear groups to 2 and the equivalent nuclei to 3 if you can.</p><p>Extra radicals improve <i>R</i><sup>2</sup> even when they do not exist, and the search can settle on a wrong combination. Accept them only with chemical evidence, compare with a limit of 3, and check that the residual looks like noise.</p></details>
+<details><summary>Can I fit shapes between liquid and frozen?</summary><p>No. Slow tumbling is not covered by either model. Use a program with slow-motion simulation, such as EasySpin.</p></details>
+</div>
 <h3>Sources of the spectra</h3>
 <p><small>DMPO adducts 1: Y. Hu et al., <i>Sci. Total Environ.</i> 2023, 868, 161621, <a href="https://doi.org/10.1016/j.scitotenv.2023.161621">doi:10.1016/j.scitotenv.2023.161621</a>, Figure 4b. DMPO adducts 2: Y. Qi et al., <i>Environ. Sci. Technol.</i> 2024, 58, 5567–5577, Figure 4a. The digitized curves, the frequency estimates, the database couplings and the EasySpin fits are from <a href="https://github.com/spackman/simulated_data_epr_evidence_for_PFAS_degradation_review">I. Spackman’s repository</a> (MIT License). Nitroxide: file 1D_CW of <a href="https://github.com/spinlaboratory/spinlab">SpinLab</a> (Bruker BioSpin Corp., MIT License); the source does not name the sample. The powder and the mixture are calculated and contain noise.</small></p>
 </main></div>

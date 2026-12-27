@@ -335,9 +335,9 @@ function fileMsg(t, bad) { ['startMsg', 'loadMsg'].forEach(function (i) { var e 
 function putFile(id, f) { var e = document.getElementById(id); if (!f) { e.value = ''; return; } var d = new DataTransfer(); d.items.add(f); e.files = d.files; }
 /* two-column text (field, intensity) becomes the three-column layout that viz_spectra reads; everything else is unchanged */
 function threeColumns(s) {
-  var L = s.split(/\r?\n/).map(function (l) { return l.trim().split(/[\s;]+/); }), num = function (a) { return a.every(function (v) { return v !== '' && isFinite(Number(v)); }); }, D = L.filter(num);
+  var L = s.split(/\r?\n/).map(function (l) { return l.trim().split(/\s*[\s;,]\s*/); }), num = function (a) { return a.every(function (v) { return v !== '' && isFinite(Number(v)); }); }, D = L.filter(num);
   if (D.length < 16 || D.filter(function (a) { return a.length === 2; }).length < 0.95 * D.length) return s;
-  return 'field (G), intensity\n\n' + D.filter(function (a) { return a.length === 2; }).map(function (a, i) { return (i + 1) + ' ' + a[0] + ' ' + a[1]; }).join('\n') + '\n';
+  return 'field (G), intensity\n\n' + D.filter(function (a) { return a.length === 2; }).map(function (a, i) { return (i + 1) + ' ' + a[0] + ' ' + a[1]; }).join('\n');
 }
 function openFiles(list) {
   var F = filePending.concat(Array.from(list || [])), sets = {}, jobs = [], bad = [], miss = [], calc = []; filePending = [];
@@ -346,6 +346,8 @@ function openFiles(list) {
     if (/^(dsc|dta|ygf|par|spc)$/.test(e)) S[e] = f;
     else if (/^(ascii|txt|asc|dat)$/.test(e)) jobs.push([[['inputfile2', f]], 'readfile2']);
     else if (/^(out|log)$/.test(e)) calc.push(f);                    // ORCA or Gaussian output
+    else if (/^(png|jpe?g|webp|gif|bmp)$/.test(e)) digiOpen(f);          // picture of a spectrum
+    else if (e === 'eln') nbOpen(f);                                  // electronic notebook archive
     else if (e === 'csv') jobs.push([[['inputfileCSV', f]], 'readfileCSV']);
     else if (/^(jdx|dx|jcamp)$/.test(e)) jobs.push([[['inputfileJCAMP', f]], 'readfileJCAMP']);
     else if (e === 'xml') jobs.push([[['inputfileMTXML', f]], 'readfileMTXML']);
