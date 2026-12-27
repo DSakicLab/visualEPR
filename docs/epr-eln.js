@@ -65,9 +65,15 @@ function rows(fit) {
   var pm = function (v, s, d) { return fix(v, d) + (isFinite(s) && s !== null ? ' ± ' + fix(Math.max(s, Math.pow(10, -d)), d) : ''); };
   return (fit.radicals || []).map(function (q, i) { return [String(i + 1), fix(q.amount, 1), q.g.map(function (g, k) { return pm(g, q.gErr && q.gErr[k], 5); }).join('; '), q.nuclei.map(function (n) { return (n.n > 1 ? n.n + ' × ' : '') + (n.el || 'I = ' + n.I) + ': ' + n.A.map(function (a, k) { return pm(a, n.err && n.err[k], 3); }).join('; '); }).join(', ') || '–', pm(q.w, q.wErr, 3), fix(q.lor, 0), q.kiv ? 'B ' + fix(q.kiv.B, 3) + ', C ' + fix(q.kiv.C, 3) : '']; });
 }
-function body(e, withFigure) {
+/* author and license as text, because notebooks assign an imported entry to the user who imports it */
+function credit(e, noAuthor) {
+  var A = e.author || {}, o = /(\d{4}-\d{4}-\d{4}-\d{3}[\dX])/.exec(String(A.orcid || '')), t = [], link = function (u, n) { return '<a href="' + esc(u) + '">' + esc(n) + '</a>'; };
+  if (A.name && !noAuthor) t.push('<strong>Author:</strong> ' + esc([A.name, A.affiliation].filter(Boolean).join(', ')) + (o ? ', ORCID ' + link('https://orcid.org/' + o[1], o[1]) : ''));
+  if (e.license) t.push('<strong>License:</strong> ' + link(e.license.url, e.license.name)); return t.length ? '<p>' + t.join('<br>') + '</p>' : '';
+}
+function body(e, withFigure, noAuthor) {
   var s = e.spectrum, f = e.fit, t = '', T = function (h, R) { return '<table border="1" cellpadding="4" style="border-collapse:collapse"><thead><tr>' + h.map(function (c) { return '<th>' + c + '</th>'; }).join('') + '</tr></thead><tbody>' + R.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>'; };
-  if (e.sample) t += '<h2>Sample</h2><p>' + esc(e.sample).replace(/\n/g, '<br>') + '</p>'; if (e.notes) t += '<h2>Notes</h2><p>' + esc(e.notes).replace(/\n/g, '<br>') + '</p>'; if (withFigure) t += withFigure;
+  t += credit(e, noAuthor); if (e.sample) t += '<h2>Sample</h2><p>' + esc(e.sample).replace(/\n/g, '<br>') + '</p>'; if (e.notes) t += '<h2>Notes</h2><p>' + esc(e.notes).replace(/\n/g, '<br>') + '</p>'; if (withFigure) t += withFigure;
   t += '<h2>Spectrum</h2>' + T(['Quantity', 'Value'], [['Name', s.name], ['Microwave frequency', s.freqGHz ? fix(s.freqGHz, 6) + ' GHz' : 'not given'], ['Modulation amplitude', s.modG ? s.modG + ' G' : 'not given'], ['Field range', fix(+s.x[0], 2) + ' to ' + fix(+s.x[s.x.length - 1], 2) + ' G'], ['Points', s.x.length]].concat(s.origin ? [['Origin', s.origin]] : []));
   if (f) {
     t += '<h2>' + (f.automatic ? 'Automatic fit' : 'Fit') + '</h2><p>R² = ' + fix(f.r2, 5) + ', misfit ' + fix(f.misfitPercent, 2) + '% of the spectrum height' + (f.misfitOverNoise ? ', ' + fix(f.misfitOverNoise, 2) + ' times the noise' : '') + (f.phase ? '. Phase error ' + fix(f.phase, 1) + '°' : '') + '.</p>' + T(['Radical', 'Amount (%)', '<i>g</i>', 'Hyperfine couplings (G)', 'Linewidth (G)', 'Lorentzian (%)', 'Width law (G)'], rows(f));
@@ -82,7 +88,7 @@ function props(e) {
     (f.radicals || []).forEach(function (q, i) { var R = 'Radical ' + (i + 1), p = 'radicals.' + i + '.'; add(p + 'amount', R + ', amount', +q.amount.toFixed(2), '%'); q.g.forEach(function (g, k) { add(p + 'g' + (q.g.length > 1 ? '.' + k : ''), R + ', g' + (q.g.length > 1 ? ' ' + (k + 1) : ''), +g.toFixed(6)); }); add(p + 'linewidth', R + ', linewidth', +q.w.toFixed(4), 'G'); q.nuclei.forEach(function (n, j) { n.A.forEach(function (a, k) { add(p + 'nuclei.' + j + '.coupling' + (n.A.length > 1 ? '.' + k : ''), R + ', ' + (n.n > 1 ? n.n + ' ' : '') + (n.el || 'I=' + n.I) + ' coupling' + (n.A.length > 1 ? ' ' + (k + 1) : ''), +a.toFixed(4), 'G'); }); }); }); }
   return P;
 }
-function session(e) { var s = e.spectrum; return { type: 'visualEPR-session', format: 1, program: 'visualEPR ' + (e.program || ''), title: e.title, author: e.author || null, sample: e.sample || '', notes: e.notes || '', tags: e.tags || [], spectrum: { name: s.name, freqGHz: s.freqGHz || null, modG: s.modG || 0, origin: s.origin || '', x: Array.from(s.x, function (v) { return +Number(v).toFixed(6); }), y: Array.from(s.y, Number) }, simulation: e.simulation || null }; }
+function session(e) { var s = e.spectrum; return { type: 'visualEPR-session', format: 1, program: 'visualEPR ' + (e.program || ''), title: e.title, author: e.author || null, license: e.license ? e.license.name : '', sample: e.sample || '', notes: e.notes || '', tags: e.tags || [], spectrum: { name: s.name, freqGHz: s.freqGHz || null, modG: s.modG || 0, origin: s.origin || '', x: Array.from(s.x, function (v) { return +Number(v).toFixed(6); }), y: Array.from(s.y, Number) }, simulation: e.simulation || null }; }
 function report(e) { var f = Object.assign({}, e.fit); delete f.curves; return f; }
 
 function eln(e) {
@@ -105,12 +111,12 @@ function eln(e) {
 function b64(b) { var s = '', i; for (i = 0; i < b.length; i += 8190) s += String.fromCharCode.apply(null, b.subarray(i, i + 8190)); return btoa(s); }
 function html(e) {
   var A = e.author || {}, d = (e.date ? new Date(e.date) : new Date()).toISOString().slice(0, 10), fig = e.figure ? '<p><img alt="Spectrum" style="max-width:100%" src="data:image/png;base64,' + b64(e.figure) + '"></p>' : '';
-  return { name: safe(e.title, 'EPR_spectrum') + '_' + d + '.html', bytes: utf8('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>' + esc(e.title || e.spectrum.name) + '</title><style>body{font:15px/1.5 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 20px;color:#17212b}th{text-align:left;background:#f4f6f8}h2{font-size:18px;margin-top:28px}</style></head><body><h1>' + esc(e.title || e.spectrum.name) + '</h1><p>' + esc([A.name, A.affiliation, d].filter(Boolean).join(', ')) + (e.tags && e.tags.length ? '<br>Keywords: ' + esc(e.tags.join(', ')) : '') + '</p>' + body(e, fig) + '</body></html>\n') };
+  return { name: safe(e.title, 'EPR_spectrum') + '_' + d + '.html', bytes: utf8('<!DOCTYPE html>\n<html lang="en"><head><meta charset="utf-8"><title>' + esc(e.title || e.spectrum.name) + '</title><style>body{font:15px/1.5 system-ui,sans-serif;max-width:900px;margin:32px auto;padding:0 20px;color:#17212b}th{text-align:left;background:#f4f6f8}h2{font-size:18px;margin-top:28px}</style></head><body><h1>' + esc(e.title || e.spectrum.name) + '</h1><p>' + esc([A.name, A.affiliation, d].filter(Boolean).join(', ')) + (e.tags && e.tags.length ? '<br>Keywords: ' + esc(e.tags.join(', ')) : '') + '</p>' + body(e, fig, true) + '</body></html>\n') };
 }
 function md(s) { return String(s === undefined || s === null ? '' : s).replace(/([\\`*_{}\[\]<>#|$])/g, '\\$1').replace(/\n/g, '  \n'); }
 function ipynb(e) {
   var A = e.author || {}, s = e.spectrum, d = (e.date ? new Date(e.date) : new Date()).toISOString().slice(0, 10), lines = function (t) { var L = t.split('\n'); return L.map(function (l, i) { return i < L.length - 1 ? l + '\n' : l; }); }, py = function (v) { return JSON.stringify(String(v)); };
-  var M = '# ' + md(e.title || s.name) + '\n\n' + md([A.name, A.affiliation, d].filter(Boolean).join(', ')) + (e.sample ? '\n\n**Sample:** ' + md(e.sample) : '') + (e.notes ? '\n\n' + md(e.notes) : '') + '\n\nFrequency ' + (s.freqGHz ? fix(s.freqGHz, 6) + ' GHz' : 'not given') + ', modulation ' + (s.modG ? s.modG + ' G' : 'not given') + '. Made with [visualEPR](' + SITE + ') ' + md(e.program || '') + '.';
+  var M = '# ' + md(e.title || s.name) + '\n\n' + md([A.name, A.affiliation, d].filter(Boolean).join(', ')) + (e.license ? '\n\n**License:** [' + md(e.license.name) + '](' + e.license.url + ')' : '') + (e.sample ? '\n\n**Sample:** ' + md(e.sample) : '') + (e.notes ? '\n\n' + md(e.notes) : '') + '\n\nFrequency ' + (s.freqGHz ? fix(s.freqGHz, 6) + ' GHz' : 'not given') + ', modulation ' + (s.modG ? s.modG + ' G' : 'not given') + '. Made with [visualEPR](' + SITE + ') ' + md(e.program || '') + '.';
   if (e.fit) M += '\n\n| Radical | Amount (%) | g | Couplings (G) | Linewidth (G) | Lorentzian (%) | Width law |\n|---|---|---|---|---|---|---|\n' + rows(e.fit).map(function (r) { return '| ' + r.map(md).join(' | ') + ' |'; }).join('\n') + '\n\nR² = ' + fix(e.fit.r2, 5) + '. The fit describes the spectrum and does not identify the radicals.';
   var c1 = 'import io\nimport pandas as pd\nimport matplotlib.pyplot as plt\n\n# Data exported by visualEPR. Field in gauss.\nspectrum = pd.read_csv(io.StringIO("""' + csv(e).trim() + '\n"""))\nspectrum.head()';
   var c2 = 'fig, ax = plt.subplots(figsize=(8, 4.5))\nax.plot(spectrum["field_G"], spectrum["intensity"], color="0.25", lw=1, label=' + py(s.name) + ')\nif "fit" in spectrum:\n    height = spectrum["intensity"].max() - spectrum["intensity"].min()\n    ax.plot(spectrum["field_G"], spectrum["fit"], color="#d55e00", lw=1, label="fit")\n    ax.plot(spectrum["field_G"], spectrum["residual"] + spectrum["intensity"].min() - 0.15 * height, color="0.6", lw=0.8, label="residual")\nax.set_xlabel("Magnetic field (G)")\nax.set_ylabel("EPR signal (a.u.)")\nax.set_yticks([])\nax.legend(frameon=False)\nplt.show()';
@@ -121,12 +127,13 @@ function ipynb(e) {
 /* reads an .eln archive: entries made by visualEPR are returned as sessions, spectra of other notebooks as files */
 async function read(bytes) {
   var F = await unzip(bytes), dec = function (f) { return new TextDecoder().decode(f.bytes); }, S = [], O = [], M = F.find(function (f) { return /^[^\/]+\/ro-crate-metadata\.json$/.test(f.name); }); if (!M) throw new Error('This archive has no ro-crate-metadata.json, so it is not an .eln file.');
-  var n = function (v) { return typeof v === 'number' && isFinite(v); };
+  var n = function (v) { return typeof v === 'number' && isFinite(v); }, root = M.name.split('/')[0] + '/', names = new Map();
+  try { JSON.parse(dec(M))['@graph'].forEach(function (g) { if (!g || typeof g['@id'] !== 'string' || typeof g.name !== 'string' || [].concat(g['@type']).indexOf('File') < 0) return; var id = g['@id'].replace(/^\.\//, ''), nm = g.name.split('/').pop(); names.set(root + id, nm); try { names.set(root + decodeURIComponent(id), nm); } catch (err) { } }); } catch (err) { }   // eLabFTW stores files under other names and keeps the original name in the metadata
   F.forEach(function (f) {
-    var nm = f.name.split('/').pop(); if (/^visualEPR_session(_\d+)?\.json$/.test(nm)) { try { var j = JSON.parse(dec(f)), s = j && j.spectrum; if (j.type === 'visualEPR-session' && s && Array.isArray(s.x) && Array.isArray(s.y) && s.x.length === s.y.length && s.x.length > 1 && s.x.every(n) && s.y.every(n)) S.push(j); } catch (err) { } }
+    var nm = names.get(f.name) || f.name.split('/').pop(); if (/^visualEPR_session(_\d+)?\.json$/.test(nm)) { try { var j = JSON.parse(dec(f)), s = j && j.spectrum; if (j.type === 'visualEPR-session' && s && Array.isArray(s.x) && Array.isArray(s.y) && s.x.length === s.y.length && s.x.length > 1 && s.x.every(n) && s.y.every(n)) S.push(j); } catch (err) { } }
     else if (/\.(dsc|dta|ygf|par|spc|ascii|jdx|dx)$/i.test(nm)) O.push({ name: nm, bytes: f.bytes });
   });
   return { sessions: S, spectra: O, files: F.map(function (f) { return f.name; }) };
 }
-return { eln: eln, html: html, ipynb: ipynb, read: read, csv: csv, zip: zip, unzip: unzip, sha256: sha256, crc32: crc32, safe: safe, version: '1.0.0' };
+return { eln: eln, html: html, ipynb: ipynb, read: read, csv: csv, zip: zip, unzip: unzip, sha256: sha256, crc32: crc32, safe: safe, version: '1.0.1' };
 });
