@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.2 (December 2026)
+
+- Electronic notebook: entries that were imported into eLabFTW and exported again can be opened in visualEPR
+- Author and license are written in the text of the entry, because eLabFTW assigns an imported entry to the user who imports it. The license is also restored when an entry is opened
+- A new fit is selected as the content of the notebook entry. Before, the entry could be saved with an earlier selected trace and without the fit
+- An entry saved while a new search is running contains the last finished fit with its own spectrum. Before, the fit could be combined with the spectrum of the new search
+
 ## 1.2.1 (December 2026)
 
 - Corrected field axis of Bruker files. In .DSC files, the width runs from the first to the last point, so the field step was too small by one part in the number of points (0.1% for 1024 points). Couplings and linewidths from earlier versions are too small by the same share. In .PAR files, the recorded range (GST, GSI) is now used before the set values (HCF, HSW), and the same correction applies
