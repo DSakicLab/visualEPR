@@ -7,6 +7,7 @@
 - One or several spectra of a series can be sent to visualEPR, refined there and returned
 - Export of a series as CSV, text, web page, Jupyter notebook and .eln archive, with the parameters of each radical
 - Example series with 300 spectra from the study in J. Phys. Chem. A 2024, 128, 2574 (doi:10.1021/acs.jpca.3c07892)
+- Logo and credits in visualEPR-kinetics and in the window for ORCA and Gaussian results
 
 ## 1.2.2 (December 2026)
 
