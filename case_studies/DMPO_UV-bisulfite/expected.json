@@ -1,0 +1,55 @@
+{
+ "engine": "1.2.0",
+ "r2": 0.941963,
+ "phase_deg": 0,
+ "radicals": [
+  {
+   "weight_percent": 64.8,
+   "width_G": 1.2833,
+   "couplings_G": [
+    {
+     "element": "N",
+     "n": 1,
+     "A": 16.5448
+    },
+    {
+     "element": "H",
+     "n": 2,
+     "A": 22.6828
+    }
+   ]
+  },
+  {
+   "weight_percent": 25.7,
+   "width_G": 1.2115,
+   "couplings_G": [
+    {
+     "element": "N",
+     "n": 1,
+     "A": 14.9987
+    },
+    {
+     "element": "H",
+     "n": 1,
+     "A": 14.746
+    }
+   ]
+  },
+  {
+   "weight_percent": 9.5,
+   "width_G": 1.1822,
+   "couplings_G": [
+    {
+     "element": "H",
+     "n": 1,
+     "A": 23.0949
+    },
+    {
+     "element": "N",
+     "n": 1,
+     "A": 16.1239
+    }
+   ]
+  }
+ ]
+}

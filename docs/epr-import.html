@@ -31,7 +31,7 @@ main{min-height:100vh}header{align-items:center}header .brand img{display:block;
 <div id="plot"></div><p class="hint" id="sn"></p><div class="bar"><button class="primary" id="send" hidden>Import into visualEPR</button><button id="addr" hidden>Add as another radical</button><button id="copy">Copy parameters</button><button id="json">Download parameters</button></div><p class="hint" id="sent" role="status"></p><p class="hint" id="how">In visualEPR, paste copied parameters under Simulate, Text input.</p></div></section>
 </div></main>
 <footer id="about"><div>
-<section><h3>Credits</h3><p><b>Authors:</b> <a href="https://scholar.google.com/citations?hl=en&user=BBURjcwAAAAJ&view_op=list_works&sortby=pubdate" target="_blank" rel="noopener">Davor Šakić</a>, Gabrijel Zubčić, Tin Weitner, Stjepan Bićanić (testing) and Erim Bešić.</p><p><b>Simulation code:</b> <a href="https://www.york.ac.uk/chemistry/staff/academic/a-c/vchechik/" target="_blank" rel="noopener">Victor Chechik</a>, <a href="https://www.eprsimulator.org" target="_blank" rel="noopener">EPRsimulator</a>.</p><p><b>Valuable help:</b> Jiangyang You (advice and recording of spectra) and Valerije Vrček (discussion and testing).</p></section>
+<section><h3>Credits</h3><p><b>Authors:</b> <a href="https://scholar.google.com/citations?hl=en&user=BBURjcwAAAAJ&view_op=list_works&sortby=pubdate" target="_blank" rel="noopener">Davor Šakić</a>, Gabrijel Zubčić, Tin Weitner, Stjepan Bićanić and Erim Bešić.</p><p><b>Simulation code:</b> <a href="https://www.york.ac.uk/chemistry/staff/academic/a-c/vchechik/" target="_blank" rel="noopener">Victor Chechik</a>, <a href="https://www.eprsimulator.org" target="_blank" rel="noopener">EPRsimulator</a>.</p><p><b>Valuable help:</b> Jiangyang You (advice and recording of spectra) and Valerije Vrček (discussion and testing).</p></section>
 <section><h3>Disclaimer</h3><p>The software and results are provided "AS IS", without warranty of any kind, express or implied. In no event shall the authors or copyright holders be liable for any claim, damages or other liability. Good luck!</p><p>© 2021–2027 <a href="http://sw.pharma.hr/light-n-ring" target="_blank" rel="noopener">LIGHT-N-RING</a>. Released under the <a href="https://github.com/DSakicLab/visualEPR/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>.<br>Contact: Davor Šakić, <a href="mailto:davor.sakic@pharma.unizg.hr?subject=visualEPR">davor.sakic@pharma.unizg.hr</a></p></section>
 <div class="logos"><a href="https://www.pharma.unizg.hr" target="_blank" rel="noopener"><img src="logo_unizg.svg" alt="University of Zagreb" width="86" height="86"></a><a href="https://www.pharma.unizg.hr" target="_blank" rel="noopener"><img src="logo_fbf.svg" alt="University of Zagreb, Faculty of Pharmacy and Biochemistry" width="265" height="59"></a><a href="http://www.hrzz.hr" target="_blank" rel="noopener"><img src="hrzz_logo.png" alt="Croatian Science Foundation" width="138" height="64"></a><a href="http://sw.pharma.hr/light-n-ring" target="_blank" rel="noopener"><img src="logo_txt.png" alt="LIGHT-N-RING" width="228" height="40"></a></div>
 </div></footer>
@@ -153,7 +153,13 @@ $('files').onchange = function () { add(this.files); this.value = ''; };
 $('src').onchange = function () { setG(); spectrum(); }; $('ms').onchange = $('lab').onchange = draw; $('csv').onclick = csv; window.addEventListener('resize', draw);
 $('copy').onclick = function () { var b = this, t = text(); navigator.clipboard.writeText(t).then(function () { b.textContent = 'Copied'; setTimeout(function () { b.textContent = 'Copy parameters'; }, 1500); }, function () { save('epr_parameters.json', t, 'application/json'); }); };
 /* ---- link to the main window ---- */
-document.querySelector('.brand').onclick = function () { if (window.opener && !window.opener.closed) { window.opener.focus(); return false; } };
+/* bring the main window to the front. Browsers can ignore this, and then visualEPR opens in a new tab */
+var mainName = '';
+function toMain(m, open) {
+  if (mainName) try { var w = window.open('', mainName); if (w && w !== m && w.location.href === 'about:blank') w.close(); } catch (x) { } m.focus();
+  setTimeout(function () { if (document.visibilityState === 'visible' && document.hasFocus()) open(); }, 500);
+}
+document.querySelector('.brand').onclick = function () { var m = window.opener, open = function () { window.open('index.html', '_blank'); }; if (m && !m.closed) toMain(m, open); else open(); return false; };
 function meta() {
   var o = source(), q = rows(), used = o ? [o] : q.use.map(function (i) { return S.list[i]; }), p = params(), T = num('T', 298.15), m = { files: used.map(function (x) { return x.name; }) }, me = used.map(function (x) { return x.version + ', ' + x.method.replace(/^[#!]\s*/, ''); });
   m.method = me.filter(function (x, i) { return me.indexOf(x) === i; }).join('; ');
@@ -168,7 +174,7 @@ if (window.opener) {
   $('send').onclick = function () { go('replace'); }; $('addr').onclick = function () { go('add'); }; window.addEventListener('focus', function () { window.opener && !window.opener.closed && window.opener.postMessage({ type: 'visualEPR-ready' }, '*'); });
   window.addEventListener('message', function (e) {
     if (e.source !== window.opener || !e.data) return;
-    if (e.data.type === 'visualEPR-init') { have(e.data.n); if (e.data.freqGHz > 0 && e.data.freqGHz !== Number($('f').value)) { $('f').value = e.data.freqGHz; if (S.list.length) spectrum(); } if (e.data.files && e.data.files.length) add(e.data.files); }
+    if (e.data.type === 'visualEPR-init') { mainName = String(e.data.name || ''); have(e.data.n); if (e.data.freqGHz > 0 && e.data.freqGHz !== Number($('f').value)) { $('f').value = e.data.freqGHz; if (S.list.length) spectrum(); } if (e.data.files && e.data.files.length) add(e.data.files); }
     if (e.data.type === 'visualEPR-done') { $('sent').textContent = e.data.text; have(e.data.n); }
   });
   window.opener.postMessage({ type: 'visualEPR-ready' }, '*');

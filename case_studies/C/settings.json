@@ -1,0 +1,18 @@
+{
+ "frequency_GHz": 9.859566,
+ "options": {
+  "modG": 0.6,
+  "regime": "solution",
+  "elements": [
+   "H",
+   "N",
+   "C"
+  ],
+  "maxRadicals": 3,
+  "maxNuclei": 4,
+  "maxEquiv": 12,
+  "tolerance": 0.005,
+  "threshold": 10,
+  "baseline": 1
+ }
+}

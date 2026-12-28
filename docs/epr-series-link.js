@@ -52,7 +52,7 @@ function serieTake(d) {
   af('freq').value = d.freqGHz; openTab(4); afTraces(); var k = graphDiv.data.findIndex(function (t) { return t.name === N[0]; }); af('trace').value = String(k); serieBox(); if (d.spectra[0].radicals.length) serieRefine(); return true;
 }
 window.addEventListener('message', function (e) {
-  if (!serieLive() || e.source !== serie.win || !e.data) return; if (e.data.type === 'visualEPR-series-hello') { serie.ready = true; e.source.postMessage({ type: 'visualEPR-series-ready' }, '*'); serieGive(); }
+  if (!serieLive() || e.source !== serie.win || !e.data) return; if (e.data.type === 'visualEPR-series-hello') { serie.ready = true; e.source.postMessage({ type: 'visualEPR-series-ready', name: mainName() }, '*'); serieGive(); }
   if (e.data.type === 'visualEPR-series') { var ok = false; try { ok = serieTake(e.data); } catch (x) { console.error(x); } e.source.postMessage({ type: 'visualEPR-series-done', ok: ok, n: ok ? e.data.spectra.length : 0 }, '*'); if (ok) window.focus(); }
 });
-window.addEventListener('DOMContentLoaded', function () { if (window.opener && /[?&]series\b/.test(location.search)) { serie.win = window.opener; serie.ready = true; } serieHook(); var show = window.afShow; window.afShow = function () { show.apply(this, arguments); serieBox(); }; if (serieLive()) serie.win.postMessage({ type: 'visualEPR-series-ready' }, '*'); });
+window.addEventListener('DOMContentLoaded', function () { if (window.opener && /[?&]series\b/.test(location.search)) { serie.win = window.opener; serie.ready = true; } serieHook(); var show = window.afShow; window.afShow = function () { show.apply(this, arguments); serieBox(); }; if (serieLive()) serie.win.postMessage({ type: 'visualEPR-series-ready', name: mainName() }, '*'); });

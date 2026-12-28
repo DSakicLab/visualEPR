@@ -1,5 +1,5 @@
 /* epr-tools.js - connects two tools to the visualEPR page: the picture digitizer (epr-digitize.html) and the electronic notebook files (epr-eln.js) */
-var VISUALEPR_VERSION = '1.3.0';
+var VISUALEPR_VERSION = '1.3.1';
 
 /* ---- digitizer, in a separate window ---- */
 var digi = { win: null, file: null, names: {} };
@@ -7,6 +7,8 @@ function digiOpen(file) {
   if (file) digi.file = file; if (digi.win && !digi.win.closed) { digi.win.focus(); digiInit(); return; }
   digi.win = window.open('epr-digitize.html', 'visualEPRdigitize', 'width=1240,height=900,resizable=yes,scrollbars=yes'); if (!digi.win) alert('The browser blocked the window. Allow pop-ups for this page and press “Digitize a picture” again.');
 }
+/* a name of its own for this window, so that the other windows can bring it to the front */
+function mainName() { if (!window.name) window.name = 'visualEPR' + Math.random().toString(36).slice(2, 10); return window.name; }
 function digiInit() { digi.win.postMessage({ type: 'visualEPR-init', freqGHz: Number(document.getElementById('freqGHz').value), file: digi.file }, '*'); digi.file = null; }
 window.addEventListener('message', function (e) {
   if (!digi.win || e.source !== digi.win || !e.data) return; if (e.data.type === 'visualEPR-ready') digiInit(); if (e.data.type !== 'visualEPR-digitized') return;

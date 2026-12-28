@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.1 (December 2026)
+
+- The logo and the link to visualEPR in visualEPR-kinetics and in the window for ORCA and Gaussian results bring visualEPR to the front. Before, nothing happened in some browsers. If visualEPR was closed, it is opened again
+- Credits updated
+- New in the repository: user manual, six case studies with expected results, and a benchmark of 464 simulated spectra with known composition, a scoring script and baseline results
+
 ## 1.3.0 (December 2026)
 
 - visualEPR-kinetics: a new page for time series. It shows a series as a map and a surface, fits one set of radicals to all spectra and gives the amount of each radical over time

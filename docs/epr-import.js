@@ -12,7 +12,7 @@ function qcOpen(files) {
   qc.win = window.open('epr-import.html', 'visualEPRimport', 'width=1240,height=880,resizable=yes,scrollbars=yes');
   if (!qc.win) alert('The browser blocked the import window. Allow pop-ups for this page and press “Import ORCA / Gaussian” again.');
 }
-function qcInit() { if (!qc.win || qc.win.closed) return; var f = Number(document.getElementById('freqGHz2').value || document.getElementById('freqGHz').value); qc.win.postMessage({ type: 'visualEPR-init', freqGHz: f, files: qc.files, n: qcCurrent().length }, '*'); qc.files = []; }
+function qcInit() { if (!qc.win || qc.win.closed) return; var f = Number(document.getElementById('freqGHz2').value || document.getElementById('freqGHz').value); qc.win.postMessage({ type: 'visualEPR-init', name: mainName(), freqGHz: f, files: qc.files, n: qcCurrent().length }, '*'); qc.files = []; }
 window.addEventListener('message', function (e) {
   if (!qc.win || e.source !== qc.win || !e.data) return;             // only the window opened above
   if (e.data.type === 'visualEPR-ready') qcInit();

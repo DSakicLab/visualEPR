@@ -1,0 +1,34 @@
+{
+ "engine": "1.2.0",
+ "r2": 0.989843,
+ "phase_deg": 0,
+ "radicals": [
+  {
+   "weight_percent": 56.4,
+   "width_G": 0.5813,
+   "couplings_G": [
+    {
+     "element": "N",
+     "n": 1,
+     "A": 8.0794
+    }
+   ]
+  },
+  {
+   "weight_percent": 43.6,
+   "width_G": 0.7273,
+   "couplings_G": [
+    {
+     "element": "H",
+     "n": 1,
+     "A": 1.7889
+    },
+    {
+     "element": "N",
+     "n": 1,
+     "A": 13.4966
+    }
+   ]
+  }
+ ]
+}
