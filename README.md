@@ -11,6 +11,7 @@ Nothing is installed, and the spectra stay on your computer.
 - **Process:** baseline correction, normalization, smoothing, derivatives, integrals, overlay and offset
 - **Simulate:** mixtures of radicals in solution and in powders, including anisotropic *g* and hyperfine tensors, natural isotopes and field modulation. Calculated parameters can be imported from ORCA and Gaussian output files
 - **Auto-fit:** searches for the simplest set of radicals and nuclei that explains the spectrum, and lists the alternatives
+- **Kinetics:** [visualEPR-kinetics](https://dsakiclab.github.io/visualEPR/visualEPR-kinetics.html) fits one set of radicals to a whole time series and shows their amounts over time
 - **Export:** SVG, PNG, CSV, JSON, and electronic notebook entries (.eln archive, web page, Jupyter notebook)
 
 An automatic fit is a proposal. Check every radical against independent chemical evidence.
@@ -32,9 +33,13 @@ console.log(r.label, r.r2, r.phase, r.excess, r.radicals);
 
 ## Test
 
-`node tests/test_engine.js` (Node.js 18 or later) and `node tests/test_tools.js` (Node.js 20 or later), no packages
+`node tests/test_engine.js` (Node.js 18 or later) and `node tests/test_tools.js` and `node tests/test_series.js` (Node.js 20 or later), no packages
 
 The folder `benchmark` makes the simulated test spectra (`node benchmark/make_series_IV_V.js`, `node benchmark/make_series_VI.js`) and fits them (`node benchmark/run.js benchmark/series_VI.json results.jsonl`). The data of the article are at https://doi.org/10.5281/zenodo.25602583.
+
+## Example time series
+
+`docs/02-KLOR_time-series.DSC`, `.DTA` and `.YGF`: 300 spectra of *N*-chloro-*N*-hexyl-4-methylbenzenesulfonamide with the spin trap PBN in toluene under illumination. If you use them, cite G. Zubčić, J. You, F. L. Zott, S. S. Ashirbaev, M. Kolympadi Marković, E. Bešić, V. Vrček, H. Zipse, D. Šakić, *J. Phys. Chem. A* **2024**, *128*, 2574–2583, https://doi.org/10.1021/acs.jpca.3c07892.
 
 ## License
 

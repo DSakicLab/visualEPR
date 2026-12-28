@@ -1,5 +1,5 @@
 /* epr-tools.js - connects two tools to the visualEPR page: the picture digitizer (epr-digitize.html) and the electronic notebook files (epr-eln.js) */
-var VISUALEPR_VERSION = '1.2.2';
+var VISUALEPR_VERSION = '1.3.0';
 
 /* ---- digitizer, in a separate window ---- */
 var digi = { win: null, file: null, names: {} };

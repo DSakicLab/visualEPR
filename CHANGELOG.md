@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 (December 2026)
+
+- visualEPR-kinetics: a new page for time series. It shows a series as a map and a surface, fits one set of radicals to all spectra and gives the amount of each radical over time
+- A loaded file with three or more spectra is recognized as a series and can be opened in visualEPR-kinetics
+- One or several spectra of a series can be sent to visualEPR, refined there and returned
+- Export of a series as CSV, text, web page, Jupyter notebook and .eln archive, with the parameters of each radical
+- Example series with 300 spectra from the study in J. Phys. Chem. A 2024, 128, 2574 (doi:10.1021/acs.jpca.3c07892)
+
 ## 1.2.2 (December 2026)
 
 - Electronic notebook: entries that were imported into eLabFTW and exported again can be opened in visualEPR
