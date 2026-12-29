@@ -35,13 +35,13 @@ console.log(r.label, r.r2, r.phase, r.excess, r.radicals);
 
 `node tests/test_engine.js` (Node.js 18 or later) and `node tests/test_tools.js` and `node tests/test_series.js` (Node.js 20 or later), no packages
 
-The data of the article are at https://doi.org/10.5281/zenodo.25602583.
+The data of the article are at https://doi.org/10.5281/zenodo.25602582.
 
 ## Manual, case studies and benchmark
 
 - **Manual:** the [tutorial](https://dsakiclab.github.io/visualEPR/visualEPR_tutorial.html) and `manual/visualEPR_user_manual.pdf`
 - **Case studies:** `case_studies` holds six spectra with settings, expected results and explanations
-- **Benchmark:** `benchmark` holds 464 simulated spectra with known composition. `node benchmark/score.js my_results.csv` scores the results of any program
+- **Benchmark:** `benchmark` holds 464 simulated spectra with known composition. `node benchmark/score.js my_results.csv` scores the results of any program, and `node benchmark/make_all.js` generates the spectra again
 
 ## Example time series
 
