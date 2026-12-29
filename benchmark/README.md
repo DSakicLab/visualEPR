@@ -11,11 +11,12 @@
 | `score.js` | scores a table of results |
 | `baselines/` | results of visualEPR 1.1.0 and 1.2.0 |
 | `run.js` | fits the spectra with visualEPR |
-| `make_series_IV_V.js`, `make_series_VI.js` | generators of Series IV-VI |
+| `make_all.js` | generates all spectra from their seeds and compares them with the stored ones |
+| `make_series_IV_V.js`, `make_series_VI.js` | separate generators of Series IV-VI |
 
 ## Task
 
-Use the field, intensity and frequency, the allowed elements H and N, and a limit of three radicals. For Series III use the true number of radicals as the limit. Do not use the other entries of `truth.jsonl`. Report a table with the columns `id` and `composition`:
+Use the field, intensity and frequency, the allowed elements H and N, and a limit of three radicals. For Series III use the true number of radicals as the limit. In Series III, visualEPR was also limited to two nuclear groups per radical and three equivalent nuclei per group, instead of its defaults of four and twelve. State any such limits together with your results. Do not use the other entries of `truth.jsonl`. Report a table with the columns `id` and `composition`:
 
 ```
 id,composition
@@ -50,4 +51,4 @@ The spectra are calculated, not measured, and use the same equations as visualEP
 
 ## License and citation
 
-MIT, as the program. Please cite the visualEPR article and https://doi.org/10.5281/zenodo.25602583.
+MIT, as the program. Please cite the visualEPR article and https://doi.org/10.5281/zenodo.25602582.
